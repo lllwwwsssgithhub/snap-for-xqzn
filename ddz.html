@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>斗地主 · 局域网版</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#1f6b45;color:#fff;-webkit-tap-highlight-color:transparent}
+.hidden{display:none!important}
+button{cursor:pointer;border:0;border-radius:10px;padding:0 16px;min-height:44px;font-size:16px;background:#4f7cff;color:#fff}
+button.ghost{background:#ffffff26;color:#fff}
+button.warn{background:#f08c00}
+button:disabled{opacity:.4;cursor:not-allowed}
+input{padding:10px 12px;border:1px solid #ccd1dd;border-radius:10px;font-size:16px;background:#fff;color:#222;min-height:44px}
+h4{margin:0 0 8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#000c;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw;text-align:center}
+#toast.show{opacity:.95}
+/* 大厅 */
+#lobby{max-width:480px;margin:4vh auto;padding:20px;background:#fff;color:#222;border-radius:14px;box-shadow:0 4px 20px #0003;width:94%}
+#lobby h1{margin:0 0 4px;font-size:28px;color:#1f6b45}
+#lobby .tip{color:#777;font-size:13px;margin:0 0 14px}
+#lobby input[type=text],#lobby input[type=password],#lobby input[type=number]{width:100%}
+#lobby a{color:#4f7cff;font-size:14px}
+#lobby .panel{border:1px solid #e6e9f2;border-radius:10px;padding:12px;margin-top:12px}
+.ai-box summary{cursor:pointer;font-weight:700;color:#1f6b45;list-style:none;user-select:none}
+.ai-box summary::-webkit-details-marker{display:none}
+.ai-box summary:before{content:'▸ ';color:#4f7cff}
+.ai-box[open] summary:before{content:'▾ '}
+.ai-fields{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.ai-fields .chk{display:flex;align-items:center;gap:8px;font-size:14px;color:#333}
+.ai-fields .chk input{width:18px;height:18px;min-height:0;margin:0;flex:0 0 auto}
+.ai-fields button{width:100%}
+.ai-hint{font-size:12px;color:#666;line-height:1.5}
+.room{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed #e6e9f2;font-size:14px;color:#222}
+.room:last-child{border:0}
+.room b{flex:1}
+.room span{color:#888;font-size:13px}
+#connTip{color:#999;font-size:12px;margin:12px 0 6px}
+/* 牌桌 */
+#table{display:grid;grid-template-columns:168px minmax(0,1fr) 168px;grid-template-rows:auto minmax(0,1fr) auto auto;gap:8px;padding:8px;height:100vh;max-width:1100px;margin:0 auto;overflow:auto}
+#top{grid-column:1/4;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#0003;border-radius:12px;padding:8px 12px}
+#roomInfo{font-weight:700}
+#multInfo{font-size:14px;opacity:.9}
+#bottom{display:flex;gap:4px;margin-left:auto}
+#bottom .card{width:34px;height:48px}
+#bottom .card .r{font-size:13px}
+#bottom .card .s{font-size:12px}
+#bottom .card .j{font-size:8px}
+#bottom .card .n{font-size:10px}
+#bottom .bk{width:34px;height:48px;border-radius:6px;border:1px dashed #fff6;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.7}
+.seat{background:#0003;border-radius:12px;padding:10px;font-size:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
+.seat.turn{outline:2px solid #ffd43b}
+.seat.me{grid-column:1/4;grid-row:3;background:#0002}
+#oppL{grid-column:1;grid-row:2}
+#oppR{grid-column:3;grid-row:2}
+.seat .nm{font-weight:700;font-size:15px;word-break:break-all}
+.seat .sc{opacity:.9}
+.tag{font-style:normal;font-size:11px;padding:1px 6px;border-radius:6px;background:#ffd43b;color:#664d00;margin-left:4px}
+.tag.bot{background:#adb5bd;color:#fff}
+.tag.ai{background:#845ef7;color:#fff}
+.tag.off{background:#868e96;color:#fff}
+.tag.ok{background:#51cf66;color:#fff}
+.seat .bids{font-size:12px;opacity:.85;min-height:16px}
+.seat .cd{font-size:13px;color:#ffd43b;min-height:18px;font-weight:700}
+.seat .act{display:flex;flex-wrap:wrap;gap:3px;min-height:52px;align-items:center}
+.seat .act .ps{font-size:13px;opacity:.8}
+.seat .act .card{width:30px;height:44px}
+.seat .act .card .r{font-size:12px}
+.seat .act .card .s{font-size:11px}
+.seat .act .card .j{font-size:7px}
+.seat .act .card .n{font-size:9px}
+#center{grid-column:2;grid-row:2;background:#0002;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;min-height:130px;text-align:center}
+#centerMsg{font-size:16px}
+#centerCards{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+#centerCards .card{width:44px;height:62px}
+#hand{display:flex;gap:4px;overflow-x:auto;padding:20px 4px 6px;min-height:104px}
+#hand .card{cursor:pointer}
+#actions{grid-column:1/4;grid-row:4;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#actions button{min-width:84px}
+#result{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:40;padding:14px}
+#resultBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(430px,94vw);max-height:92vh;overflow:auto}
+#resultBox h3{margin:0 0 10px;font-size:22px;text-align:center}
+#resultBox .win{color:#1a7f37}
+#resultBox .lose{color:#c92a2a}
+#resultBox table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}
+#resultBox td{padding:6px 4px;border-bottom:1px solid #eee}
+#resultBox td:last-child{text-align:right;font-weight:700}
+#resultBox .plus{color:#1a7f37}
+#resultBox .minus{color:#c92a2a}
+#resultBox .btns{display:flex;gap:8px;justify-content:center;margin-top:12px}
+/* 牌 */
+.card{position:relative;width:52px;height:74px;border-radius:8px;background:#fff;border:1px solid #b9c0cc;box-shadow:0 1px 3px #0003;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:700;user-select:none;flex:0 0 auto;color:#212529}
+.card.red{color:#e03131}
+.card.blk{color:#212529}
+.card .r{font-size:19px;line-height:1}
+.card .s{font-size:16px;line-height:1;font-style:normal}
+.card.jk{gap:1px}
+.card .j{writing-mode:vertical-rl;font-size:9px;letter-spacing:1px;line-height:1;font-weight:700}
+.card .n{font-size:12px;line-height:1}
+.card.jk.big{color:#e03131;background:#fff8f8}
+.card.jk.small{color:#212529}
+.card.sel{transform:translateY(-16px);border-color:#4f7cff;box-shadow:0 4px 10px #4f7cff88}
+@media(max-width:700px){
+  #table{grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto auto;height:auto;min-height:100vh}
+  #top{grid-column:1/3}
+  #oppL{grid-column:1;grid-row:2}
+  #oppR{grid-column:2;grid-row:2}
+  #center{grid-column:1/3;grid-row:3;min-height:120px}
+  .seat.me{grid-column:1/3;grid-row:4}
+  #actions{grid-column:1/3;grid-row:5}
+  .card{width:46px;height:66px}
+  .card .r{font-size:17px}
+  #centerCards .card{width:40px;height:56px}
+  #bottom .card{width:30px;height:42px}
+}
+/* 横屏手机等矮窗口：整体缩小，保证手牌和按钮都在一屏内 */
+@media (max-height:520px) and (min-width:701px){
+  #table{gap:4px;padding:4px}
+  #top{padding:4px 10px}
+  .seat{padding:6px;gap:2px;font-size:13px}
+  .seat .act{min-height:40px}
+  #center{min-height:64px;padding:6px}
+  #hand{padding-top:18px;min-height:80px}
+  #hand .card{width:42px;height:60px}
+  #hand .card .r{font-size:16px}
+  #hand .card .s{font-size:13px}
+  #actions button{min-height:40px}
+}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+
+<div id="lobby">
+  <h1>斗地主</h1>
+  <p class="tip">3 人联机 · 把本页面地址发给同一 WiFi 下的朋友就能一起玩</p>
+  <input id="nameInput" type="text" maxlength="12" placeholder="你的昵称">
+  <div class="panel"><h4>房间</h4><div id="roomList"></div></div>
+  <div class="panel row">
+    <input id="codeInput" type="text" maxlength="4" placeholder="房间号（4 位）" style="flex:1">
+    <button id="joinCodeBtn">加入</button>
+  </div>
+  <div class="panel row">
+    <input id="newRoomName" type="text" maxlength="16" placeholder="新房间名（可不填）" style="flex:1">
+    <button id="createBtn">创建房间</button>
+  </div>
+  <div class="panel">
+    <details id="aiBox" class="ai-box">
+      <summary>大模型设置（让电脑更聪明）</summary>
+      <div class="ai-fields">
+        <label class="chk"><input id="aiEnabled" type="checkbox"> 启用 AI 电脑</label>
+        <input id="aiUrl" type="text" maxlength="500" placeholder="接口地址，如 https://api.openai.com/v1/chat/completions">
+        <input id="aiModel" type="text" maxlength="120" placeholder="模型名称">
+        <input id="aiKey" type="password" maxlength="600" autocomplete="off" placeholder="API Key（留空则不修改）">
+        <input id="aiTimeout" type="number" min="1" max="60" step="1" placeholder="单步超时（秒）">
+        <button id="aiSave">保存 AI 设置</button>
+        <div id="aiHint" class="ai-hint"></div>
+      </div>
+    </details>
+  </div>
+  <p id="connTip">正在连接服务器…</p>
+  <a href="/">← 返回游戏选择</a>
+</div>
+
+<div id="table" class="hidden">
+  <div id="top">
+    <span id="roomInfo"></span>
+    <span id="multInfo"></span>
+    <div id="bottom"></div>
+  </div>
+  <div id="oppL" class="seat"></div>
+  <div id="center"><div id="centerMsg"></div><div id="centerCards"></div></div>
+  <div id="oppR" class="seat"></div>
+  <div id="me" class="seat me">
+    <div id="meInfo"></div>
+    <div id="hand"></div>
+  </div>
+  <div id="actions"></div>
+</div>
+
+<div id="result" class="hidden"><div id="resultBox"></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RT = {3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'J',12:'Q',13:'K',14:'A',15:'2'};
+const SU = ['♠','♥','♣','♦'];
+const PHASE = {waiting:'等待玩家', bidding:'叫分中', playing:'出牌中', over:'结算'};
+
+let cid = sessionStorage.getItem('ddz_cid');
+if(!cid){ cid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('ddz_cid', cid); }
+let state = null, clockOffset = 0, sel = new Set(), hintIdx = 0, hintKey = '', chain = Promise.resolve();
+
+$('nameInput').value = localStorage.getItem('ddz_name') || '';
+
+function toast(t){ const d=$('toast'); d.textContent=t; d.classList.add('show'); clearTimeout(d._t); d._t=setTimeout(()=>d.classList.remove('show'),2600); }
+function setHTML(el, html){ if(el._h !== html){ el._h = html; el.innerHTML = html; } }
+function show(id){ $('lobby').classList.toggle('hidden', id!=='lobby'); $('table').classList.toggle('hidden', id!=='table'); }
+const rankOf = c => c>=52 ? (c===52?16:17) : (c>>2)+3;
+
+function cardHTML(c, cls){
+  if(c>=52){
+    const big = c===53;
+    return `<div class="card jk ${big?'big':'small'}${cls||''}" data-c="${c}"><span class="j">JOKER</span><span class="n">${big?'大王':'小王'}</span></div>`;
+  }
+  const r=(c>>2)+3, s=c%4, red=(s===1||s===3);
+  return `<div class="card ${red?'red':'blk'}${cls||''}" data-c="${c}"><b class="r">${RT[r]}</b><i class="s">${SU[s]}</i></div>`;
+}
+const cardsHTML = (list, cls) => (list||[]).map(c=>cardHTML(c, cls)).join('');
+
+/* ---------- 通信 ---------- */
+function post(type, data){
+  chain = chain.then(() => fetch('/api/ddz/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({cid,type},data||{}))}))
+    .then(r=>r.json()).then(j=>{ if(!j.ok && j.error) toast(j.error); return j; })
+    .catch(()=>{ toast('网络异常，正在重连…'); });
+  return chain;
+}
+function connect(){
+  const es = new EventSource('/api/ddz/events?cid=' + encodeURIComponent(cid));
+  es.onopen = () => { $('connTip').textContent = '已连接'; };
+  es.onerror = () => { $('connTip').textContent = '连接中断，正在重连…'; };
+  es.onmessage = e => { const m = JSON.parse(e.data); if(m.type==='ddz_state'){ state=m; clockOffset=m.now-Date.now(); render(); } };
+}
+
+/* ---------- 大厅 ---------- */
+function renderLobby(){
+  const L = state.lobby;
+  setHTML($('roomList'), L.rooms.length ? L.rooms.map(r=>`<div class="room"><b>${esc(r.name)}</b><span>#${r.code} · ${r.count}/3 人 · ${PHASE[r.phase]||''}${r.round?' · 第 '+r.round+' 局':''}</span><button data-code="${r.code}"${r.count>=3?' disabled':''}>${r.count>=3?'已满':'加入'}</button></div>`).join('') : '<div class="room"><span>暂无房间，自己创建一个吧</span></div>');
+  $('connTip').textContent = '已连接 · 房间号发给朋友即可入座';
+}
+$('roomList').onclick = e=>{ const b=e.target.closest('button'); if(b && !b.disabled) join(b.dataset.code); };
+function join(code){
+  const name=$('nameInput').value.trim();
+  if(!name){ toast('先填个昵称'); $('nameInput').focus(); return; }
+  localStorage.setItem('ddz_name', name);
+  post('ddz_join',{name, room:code});
+}
+$('joinCodeBtn').onclick = ()=>{ const c=$('codeInput').value.trim(); if(c) join(c); else toast('输入 4 位房间号'); };
+$('createBtn').onclick = ()=>{
+  const name=$('nameInput').value.trim();
+  if(!name){ toast('先填个昵称'); $('nameInput').focus(); return; }
+  localStorage.setItem('ddz_name', name);
+  post('ddz_create',{name, room_name:$('newRoomName').value.trim()});
+};
+
+/* ---------- 大模型设置 ---------- */
+function fillAICfg(c){
+  $('aiEnabled').checked = !!(c && c.enabled);
+  $('aiUrl').value = (c && c.url) || '';
+  $('aiModel').value = (c && c.model) || '';
+  $('aiTimeout').value = (c && c.timeout_sec) || 12;
+  $('aiKey').value = '';
+  $('aiKey').placeholder = (c && c.has_key) ? 'API Key 已保存，留空则不修改' : 'API Key';
+  $('aiHint').textContent = (c && c.ready) ? 'AI 已就绪：电脑会按手牌用大模型叫分和出牌'
+    : (c && c.enabled ? '已启用，但地址 / Key / 模型未填完整，电脑暂按普通策略' : '未启用：电脑按普通策略');
+}
+function loadAICfg(){
+  fetch('/api/ddz/ai').then(r=>r.json()).then(fillAICfg)
+    .catch(()=>{ $('aiHint').textContent = '读取 AI 设置失败，请刷新页面重试'; });
+}
+$('aiSave').onclick = ()=>{
+  const btn = $('aiSave'); btn.disabled = true;
+  fetch('/api/ddz/ai', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+    enabled: $('aiEnabled').checked,
+    url: $('aiUrl').value.trim(),
+    model: $('aiModel').value.trim(),
+    api_key: $('aiKey').value.trim(),
+    timeout_sec: Number($('aiTimeout').value) || 12
+  })}).then(r=>r.json()).then(j=>{
+    if(j && j.ok){ fillAICfg(j.config); toast('AI 设置已保存'); }
+    else toast((j && j.error) || '保存失败');
+  }).catch(()=>toast('网络异常，保存失败')).finally(()=>{ btn.disabled = false; });
+};
+
+/* ---------- 牌桌 ---------- */
+function seatHTML(s, r, idx){
+  if(!s || s.empty) return `<div class="nm" style="opacity:.6">空座位</div><div class="sc">等待玩家加入…</div><div class="bids"></div><div class="cd" id="cd${idx}"></div><div class="act"></div>`;
+  const act = s.last ? (s.last.type==='play' ? cardsHTML(s.last.cards) : (s.last.type==='pass' ? '<span class="ps">不出</span>' : `<span class="ps">${s.last.score?s.last.score+' 分':'不叫'}</span>`)) : '';
+  const bids = s.bids && s.bids.length ? '叫分：' + s.bids.map(b=>b?b+'分':'不叫').join(' ') : '';
+  const rm = s.bot && (r.phase==='waiting'||r.phase==='over') ? `<button class="ghost" data-act="rmbot" data-seat="${s.seat}">移除</button>` : '';
+  return `<div class="nm">${esc(s.name)}${s.landlord?'<i class="tag">地主</i>':''}${s.bot?`<i class="tag ${s.ai?'ai':'bot'}">${s.ai?'AI':'电脑'}</i>`:''}${!s.bot&&s.auto?'<i class="tag bot">托管</i>':''}${!s.bot&&!s.online?'<i class="tag off">离线</i>':''}${r.phase==='over'&&(s.again||s.bot)?'<i class="tag ok">已准备</i>':''}</div>`+
+    `<div class="sc">积分 ${s.score} · 剩 ${s.count} 张</div><div class="bids">${bids}</div><div class="cd" id="cd${idx}"></div><div class="act">${act}${rm}</div>`;
+}
+
+function render(){
+  if(!state) return;
+  if(!state.room){ sel.clear(); show('lobby'); renderLobby(); $('result').classList.add('hidden'); return; }
+  show('table');
+  const r = state.room, me = r.you_seat;
+  const left = (me+2)%3, right = (me+1)%3;
+  const seats = r.seats;
+  $('roomInfo').textContent = `${r.name} #${r.code} · 第 ${r.round} 局 · ${PHASE[r.phase]||''}`;
+  $('multInfo').textContent = r.phase==='bidding' ? (r.highest?`当前最高 ${r.highest} 分`:'等待叫分') :
+    (r.base?`底分 ${r.base} · 炸弹 ${r.bombs} 个 · 倍数 ${r.base*Math.pow(2,r.bombs)}`:'');
+  setHTML($('bottom'), r.bottom.length ? cardsHTML(r.bottom) : '<div class="bk">底牌</div><div class="bk">底牌</div><div class="bk">底牌</div>');
+  for(const [el,idx] of [[$('oppL'),left],[$('oppR'),right]]){
+    setHTML(el, seatHTML(seats[idx], r, idx));
+    el.classList.toggle('turn', r.turn===idx);
+  }
+  setHTML($('meInfo'), seatHTML(seats[me], r, me).replace(/<div class="act">[\s\S]*<\/div>$/,''));
+  $('me').classList.toggle('turn', r.turn===me);
+
+  // 中央出牌区
+  let msg = '', cards = '';
+  if(r.phase==='waiting'){ msg = `等待玩家入座（${r.seats.filter(s=>s&&!s.empty).length}/3）` + (r.start_in?` · ${Math.ceil(r.start_in/1000)} 秒后发牌`:''); }
+  else if(r.phase==='bidding'){ msg = r.turn===me ? (seats[me].manual_auto?'托管中：系统自动叫分…':'轮到你叫分') : `等待 ${esc(seats[r.turn].name)} 叫分`; }
+  else if(r.phase==='playing'){
+    if(r.last){ msg = `${esc(seats[r.last.seat].name)} 出牌`; cards = cardsHTML(r.last.cards); }
+    else msg = r.turn===me ? '轮到你首出' : `等待 ${esc(seats[r.turn].name)} 出牌`;
+  } else msg = '本局结束';
+  setHTML($('centerMsg'), msg); setHTML($('centerCards'), cards);
+
+  // 手牌（按大小从大到小）
+  const hand = (r.hand||[]).slice().sort((a,b)=> rankOf(b)-rankOf(a) || a-b);
+  const inHand = new Set(hand);
+  for(const c of [...sel]) if(!inHand.has(c)) sel.delete(c);
+  setHTML($('hand'), hand.map(c=>cardHTML(c, sel.has(c)?' sel':'')).join(''));
+  const key = `${r.round}|${r.phase}|${r.turn}|${r.hand.length}|${JSON.stringify(r.last)}`;
+  if(key !== hintKey){ hintKey = key; hintIdx = 0; if(r.turn!==me) sel.clear(); }
+
+  renderActions(r, me);
+  renderResult(r, me);
+  tick();
+}
+
+function autoBtnHTML(r, me){
+  const s = r.seats[me];
+  if(!s || s.empty || s.bot) return '';
+  return `<button class="ghost" data-act="auto">${s.manual_auto?'取消托管':'托管'}</button>`;
+}
+function renderActions(r, me){
+  const mine = r.turn===me;
+  const tg = autoBtnHTML(r, me);
+  let h = '';
+  if(r.phase==='bidding'){
+    h = `<button data-bid="0"${mine?'':' disabled'}>不叫</button>` +
+        [1,2,3].map(s=>`<button data-bid="${s}"${mine&&s>r.highest?'':' disabled'}>${s} 分</button>`).join('') + tg;
+  } else if(r.phase==='playing'){
+    h = `<button data-act="play"${mine&&sel.size?'':' disabled'}>出牌</button>`+
+        `<button class="ghost" data-act="pass"${mine&&r.last&&r.last.seat!==me?'':' disabled'}>不出</button>`+
+        `<button class="warn" data-act="hint"${mine?'':' disabled'}>提示</button>`+
+        `<button class="ghost" data-act="clear"${sel.size?'':' disabled'}>重选</button>` + tg;
+  } else if(r.phase==='waiting'){
+    h = `<button data-act="addbot"${r.seats.some(s=>s.empty)?'':' disabled'}>添加电脑</button>`+
+        tg + `<button class="ghost" data-act="leave">离开房间</button>`;
+  } else {
+    h = `<button data-act="again"${r.seats[me]&&r.seats[me].again?' disabled':''}>${r.seats[me]&&r.seats[me].again?'已准备':'再来一局'}</button>`+
+        tg + `<button class="ghost" data-act="leave">离开</button>`;
+  }
+  setHTML($('actions'), h);
+}
+
+function renderResult(r, me){
+  const box = $('result');
+  if(r.phase!=='over' || !r.result){ box.classList.add('hidden'); return; }
+  const res = r.result, land = res.landlord;
+  const iWin = (res.winner==='landlord') === (me===land);
+  const rows = r.seats.map((s,i)=>{
+    const d = res.deltas[i];
+    const rm = s.bot ? `<button class="ghost" data-act="rmbot" data-seat="${i}">移除</button>` : '';
+    return `<tr><td>${esc(s.name||'空座位')}${i===land?'（地主）':''}${rm}</td><td class="${d>=0?'plus':'minus'}">${d>=0?'+':''}${d}</td><td>${s.score}</td></tr>`;
+  }).join('');
+  const spring = res.spring==='spring' ? '春天 ×2' : (res.spring==='antispring' ? '反春 ×2' : '无春天');
+  setHTML($('resultBox'),
+    `<h3 class="${iWin?'win':'lose'}">${iWin?'你赢了':'你输了'} · ${res.winner==='landlord'?'地主胜':'农民胜'}</h3>`+
+    `<div>底分 ${res.base} · 炸弹 ${res.bombs} 个（×${Math.pow(2,res.bombs)}）· ${spring} · 每份 ${res.unit} 分</div>`+
+    `<table>${rows}</table>`+
+    `<div class="btns"><button data-act="again"${r.seats[me]&&r.seats[me].again?' disabled':''}>${r.seats[me]&&r.seats[me].again?'已准备':'再来一局'}</button>${r.seats.some(s=>s.empty)?'<button class="ghost" data-act="addbot">添加电脑</button>':''}${autoBtnHTML(r, me)}<button class="ghost" data-act="leave">离开</button></div>`);
+  box.classList.remove('hidden');
+}
+
+$('hand').onclick = e=>{
+  const el = e.target.closest('.card'); if(!el) return;
+  const c = +el.dataset.c;
+  if(sel.has(c)) sel.delete(c); else sel.add(c);
+  render();
+};
+function onAction(e){
+  const b = e.target.closest('button'); if(!b || b.disabled) return;
+  const r = state && state.room; if(!r) return;
+  if(b.dataset.bid!==undefined){ sel.clear(); post('ddz_bid',{score:+b.dataset.bid}); return; }
+  const act = b.dataset.act;
+  if(act==='play'){ const cards=[...sel]; post('ddz_play',{cards}).then(j=>{ if(j&&j.ok) sel.clear(); }); }
+  else if(act==='pass'){ sel.clear(); post('ddz_pass'); }
+  else if(act==='clear'){ sel.clear(); render(); }
+  else if(act==='hint'){
+    post('ddz_hint',{idx:hintIdx}).then(j=>{ if(j&&j.ok&&j.cards){ hintIdx++; sel=new Set(j.cards); render(); } });
+  }
+  else if(act==='again'){ post('ddz_again'); }
+  else if(act==='auto'){ post('ddz_auto'); }
+  else if(act==='addbot'){ post('ddz_add_bot'); }
+  else if(act==='rmbot'){ post('ddz_remove_bot',{seat:+b.dataset.seat}); }
+  else if(act==='leave'){ if(confirm('离开当前房间？')) post('ddz_leave'); }
+}
+$('actions').onclick = onAction;
+$('resultBox').onclick = onAction;
+$('oppL').onclick = onAction;
+$('oppR').onclick = onAction;
+
+function tick(){
+  const r = state && state.room;
+  for(let i=0;i<3;i++){ const el=$('cd'+i); if(el) el.textContent=''; }
+  if(!r || !r.deadline) return;
+  const left = Math.max(0,(r.deadline-(Date.now()+clockOffset))/1000);
+  const el = $('cd'+r.turn);
+  if(el) el.textContent = (r.phase==='bidding'?'叫分':'出牌') + ' 倒计时 ' + Math.ceil(left) + ' 秒';
+}
+setInterval(tick,200);
+
+loadAICfg();
+connect();
+</script>
+</body>
+</html>

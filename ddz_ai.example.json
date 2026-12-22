@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "url": "",
+  "api_key": "",
+  "model": "",
+  "timeout_sec": 12.0,
+  "max_tokens": 200,
+  "temperature": 0.2,
+  "max_candidates": 40
+}

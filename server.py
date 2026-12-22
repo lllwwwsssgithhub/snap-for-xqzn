@@ -1,0 +1,1646 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""你画我猜 · 局域网版 —— 零依赖服务端（仅用 Python 标准库）
+
+用法:
+    python3 server.py            # 默认端口 8760
+    python3 server.py 9000       # 指定端口
+
+手机/电脑用浏览器打开打印出来的局域网地址即可，无需安装任何东西。
+"""
+import base64
+import hashlib
+import hmac
+import json
+import os
+import queue
+import random
+import re
+import secrets
+import socket
+import sys
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, quote, unquote, urlparse
+
+sys.dont_write_bytecode = True      # 不在目录里留下 __pycache__
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import ddz  # noqa: E402
+import ddz_ai  # noqa: E402
+
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("DG_PORT", "8760"))
+
+MAX_PLAYERS = 12       # 单房间人数上限
+CHOOSE_TIME = 10       # 作画者选词/换词窗口（秒），超时自动选第一个
+END_TIME = 6           # 回合结算展示时长（秒）
+OFFLINE_GRACE = 90     # 掉线后保留玩家身份的秒数
+
+STICKER_DIR = os.environ.get("DG_STICKER_DIR") or os.path.join(os.path.expanduser("~"), "图片", "bqb")
+STICKER_EXT = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+               ".gif": "image/gif", ".webp": "image/webp"}
+STICKER_MAX = 5 * 1024 * 1024   # 单张表情包大小上限，超过不进列表
+
+LOCK = threading.RLock()
+players = {}            # cid -> Player
+rooms = {}              # code -> Room
+
+# ---------------------------------------------------------------- 身份认证
+ALLOWED_USERS = ("周飞飞", "李汶昇", "郑淦玮", "陈明康", "唐舒畅")
+AUTH_COOKIE = "dg_user"
+AUTH_MAX_AGE = 30 * 24 * 3600
+
+
+def load_auth_secret():
+    path = os.environ.get("DG_AUTH_SECRET") or os.path.join(HERE, "auth_secret")
+    try:
+        with open(path, encoding="utf-8") as f:
+            s = f.read().strip()
+        if len(s) >= 32:
+            return s
+    except OSError:
+        pass
+    s = secrets.token_hex(32)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(s + "\n")
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return s
+
+
+AUTH_SECRET = load_auth_secret()
+
+
+def auth_token(name):
+    payload = base64.urlsafe_b64encode(name.encode("utf-8")).decode("ascii").rstrip("=")
+    sig = hmac.new(AUTH_SECRET.encode("utf-8"), payload.encode("ascii"), hashlib.sha256).hexdigest()
+    return payload + "." + sig
+
+
+def auth_user_from_token(token):
+    payload, _, sig = (token or "").partition(".")
+    if not payload or not sig:
+        return None
+    expect = hmac.new(AUTH_SECRET.encode("utf-8"), payload.encode("ascii"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expect):
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+        name = raw.decode("utf-8")
+    except Exception:
+        return None
+    return name if name in ALLOWED_USERS else None
+
+
+# ---------------------------------------------------------------- 词库
+def load_words():
+    out, seen = [], set()
+    with open(os.path.join(HERE, "words.txt"), encoding="utf-8") as f:
+        for raw in f:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            if len(parts) >= 3 and parts[1].isdigit():
+                cat, diff, word = parts[0], int(parts[1]), "".join(parts[2:])
+            else:
+                cat, diff, word = "其他", 2, "".join(parts)
+            if word and word not in seen:
+                seen.add(word)
+                out.append((cat, min(max(diff, 1), 3), word))
+    return out
+
+
+WORDS = load_words()
+CATEGORIES = []
+for _c, _, _w in WORDS:
+    if _c not in CATEGORIES:
+        CATEGORIES.append(_c)
+CAT_OF = {_w: _c for _c, _, _w in WORDS}
+
+
+def norm(s):
+    """猜词比较用的归一化：去掉空白和标点，忽略大小写。"""
+    return re.sub(r"[\W_]+", "", s).lower()
+
+
+# ---------------------------------------------------------------- 数据结构
+class Player:
+    def __init__(self, cid):
+        self.cid = cid
+        self.name = "玩家" + cid[:4].upper()
+        self.room = None
+        self.score = 0
+        self.q = queue.Queue(maxsize=4000)
+        self.conn = None        # 当前 SSE 连接令牌
+        self.online = True
+        self.last_seen = time.time()
+
+
+class Room:
+    def __init__(self, code, name, private=False):
+        self.code = code
+        self.name = name
+        self.private = private
+        self.host = None
+        self.players = {}       # cid -> Player（按加入顺序）
+        self.settings = {"round_time": 80, "rounds": 3, "difficulty": 0, "category": "全部"}
+        self.phase = "waiting"  # waiting / choosing / drawing / round_end / game_over
+        self.order = []         # 作画顺序
+        self.pos = -1
+        self.round_no = 0
+        self.turn_no = 0
+        self.drawer = None
+        self.word = None
+        self.word_cat = ""
+        self.cat_hinted = False
+        self.choices = []
+        self.drawer_gain = 0    # 本回合作画者待结算的得分
+        self.guessed = set()
+        self.used = set()
+        self.ops = []           # 本回合画布操作
+        self.chat_log = []
+        self.deadline = 0.0
+        self.phase_dur = 0.0
+
+
+def send(p, msg):
+    try:
+        p.q.put_nowait(msg)
+    except queue.Full:
+        pass
+
+
+def bcast(room, msg, exclude=None):
+    for p in room.players.values():
+        if p.cid != exclude:
+            send(p, msg)
+
+
+def chat_view(m, cid):
+    """带答案的聊天，只对发送者本人显示原文，其他人看到 ***。"""
+    return dict(m, text="***") if m.get("spoiler") and m.get("cid") != cid else m
+
+
+def syschat(room, text):
+    m = {"type": "chat", "kind": "sys", "text": text, "ts": int(time.time() * 1000)}
+    room.chat_log.append(m)
+    del room.chat_log[:-60]
+    bcast(room, m)
+
+
+# ---------------------------------------------------------------- 状态快照
+def mask_for(room, p):
+    """猜题者只会在回合结算时看到答案，其余时间不暴露题目、字数或任何字符。"""
+    if room.word and (p.cid == room.drawer or room.phase == "round_end"):
+        return room.word
+    return ""
+
+
+CAT_HINT_RATIO = 1 / 3.0   # 作画进行到这个比例后，向猜题者公布词库分类
+
+
+def cat_hint_on(room):
+    return room.phase == "drawing" and bool(room.word) and \
+        time.time() >= room.deadline - room.phase_dur * (1 - CAT_HINT_RATIO)
+
+
+def cat_hint(room, p):
+    if room.phase != "drawing":
+        return ""
+    if p.cid == room.drawer or cat_hint_on(room):
+        return room.word_cat
+    return ""
+
+
+def word_len_for(room, p):
+    """字数和分类一起公布：只有作画者，或提示时间已到时才下发。"""
+    if room.phase != "drawing" or not room.word:
+        return 0
+    if p.cid == room.drawer or cat_hint_on(room):
+        return len(room.word)
+    return 0
+
+
+def state_for(p):
+    now = int(time.time() * 1000)
+    s = {"type": "state", "now": now, "you": {"cid": p.cid, "name": p.name, "score": p.score},
+         "lobby": {
+             "rooms": [{"code": r.code, "name": r.name, "count": len(r.players),
+                        "phase": r.phase} for r in rooms.values() if not r.private],
+             "categories": CATEGORIES,
+             "words": len(WORDS),
+         }}
+    room = p.room
+    if room is None:
+        s["room"] = None
+        return s
+    pl = [{"cid": x.cid, "name": x.name, "score": x.score, "online": x.online,
+           "drawer": x.cid == room.drawer, "guessed": x.cid in room.guessed}
+          for x in room.players.values()]
+    pl.sort(key=lambda d: -d["score"])
+    s["room"] = {
+        "code": room.code, "name": room.name, "host": room.host, "phase": room.phase,
+        "players": pl, "settings": room.settings,
+        "round": room.round_no, "rounds": room.settings["rounds"], "turn": room.turn_no,
+        "drawer": room.drawer,
+        "deadline": int(room.deadline * 1000) if room.deadline else 0,
+        "phase_dur": room.phase_dur,
+        "mask": mask_for(room, p),
+        "category": cat_hint(room, p),
+        "word_len": word_len_for(room, p),
+        "choices": room.choices if (p.cid == room.drawer and room.phase == "choosing") else [],
+        "guessed": len(room.guessed),
+        "guessers": max(0, len(room.players) - 1),
+    }
+    return s
+
+
+def push_states():
+    for p in list(players.values()):
+        send(p, state_for(p))
+
+
+# ---------------------------------------------------------------- 游戏流程
+def pick_words(room, k, exclude=()):
+    d = room.settings["difficulty"]
+    c = room.settings["category"]
+
+    def pool():
+        return [w for cat, diff, w in WORDS
+                if (d == 0 or diff == d) and (c == "全部" or cat == c)
+                and w not in room.used and w not in exclude]
+
+    cand = pool()
+    if len(cand) < k:
+        room.used.clear()
+        cand = pool()
+    return random.sample(cand, min(k, len(cand)))
+
+
+def game_over(room):
+    room.phase = "game_over"
+    room.drawer = None
+    room.word = None
+    room.choices = []
+    room.ops = []
+    room.deadline = 0.0
+    syschat(room, "游戏结束！看看排行榜")
+    push_states()
+
+
+def abort_game(room):
+    room.phase = "waiting"
+    room.drawer = None
+    room.word = None
+    room.choices = []
+    room.ops = []
+    room.deadline = 0.0
+    room.order = []
+    room.pos = -1
+    room.round_no = 0
+    syschat(room, "人数不足，游戏已中断，回到准备阶段")
+    push_states()
+
+
+def next_turn(room):
+    if len(room.players) < 2 or not room.order:
+        abort_game(room)
+        return
+    cid = None
+    for _ in range(len(room.order)):
+        room.pos = (room.pos + 1) % len(room.order)
+        if room.pos == 0:
+            room.round_no += 1
+        if room.order[room.pos] in room.players:
+            cid = room.order[room.pos]
+            break
+    if cid is None or room.round_no > room.settings["rounds"]:
+        game_over(room)
+        return
+    room.turn_no += 1
+    room.drawer = cid
+    room.phase = "choosing"
+    room.word = None
+    room.word_cat = ""
+    room.cat_hinted = False
+    room.guessed = set()
+    room.ops = []
+    room.drawer_gain = 0
+    room.choices = pick_words(room, 3)
+    room.phase_dur = CHOOSE_TIME
+    room.deadline = time.time() + CHOOSE_TIME
+    bcast(room, {"type": "canvas_reset", "ops": []})
+    syschat(room, "第 %d 轮 · 轮到 %s 作画" % (room.round_no, room.players[cid].name))
+    push_states()
+
+
+def start_game(room):
+    if len(room.players) < 2:
+        return "至少需要 2 名玩家"
+    for p in room.players.values():
+        p.score = 0
+    room.order = list(room.players.keys())
+    room.pos = -1
+    room.round_no = 0
+    room.turn_no = 0
+    room.used = set()
+    syschat(room, "游戏开始！共 %d 轮，每轮每人作画一次" % room.settings["rounds"])
+    next_turn(room)
+    return None
+
+
+def pick_word(room, i):
+    if room.phase != "choosing" or not room.choices:
+        return
+    room.word = room.choices[min(max(int(i), 0), len(room.choices) - 1)]
+    room.used.add(room.word)
+    room.word_cat = CAT_OF.get(room.word, "")
+    room.cat_hinted = False
+    room.drawer_gain = 0
+    room.choices = []
+    room.phase = "drawing"
+    room.phase_dur = float(room.settings["round_time"])
+    room.deadline = time.time() + room.phase_dur
+    syschat(room, "开始作画！")
+    push_states()
+
+
+REASONS = {"timeout": "时间到！", "all": "所有人都猜对了！", "skip": "作画者放弃了",
+           "drawer_left": "作画者离开了"}
+
+
+def end_round(room, reason):
+    if room.phase not in ("choosing", "drawing"):
+        return
+    w = room.word
+    drawer = room.players.get(room.drawer)
+    if drawer and room.drawer_gain:
+        if reason == "all":      # 全员猜中：作画者本回合不得分
+            syschat(room, "全部猜中，作画者 %s 本回合不得分" % drawer.name)
+        else:
+            drawer.score += room.drawer_gain
+            syschat(room, "作画者 %s +%d 分" % (drawer.name, room.drawer_gain))
+    room.drawer_gain = 0
+    room.phase = "round_end"
+    room.phase_dur = float(END_TIME if w else 2)
+    room.deadline = time.time() + room.phase_dur
+    syschat(room, "%s 答案：%s" % (REASONS.get(reason, ""), w or "（未选定）"))
+    push_states()
+
+
+def leave_room(p):
+    room = p.room
+    if room is None:
+        return
+    p.room = None
+    room.players.pop(p.cid, None)
+    if p.cid in room.order:
+        i = room.order.index(p.cid)
+        room.order.pop(i)
+        if i <= room.pos:
+            room.pos -= 1
+    room.guessed.discard(p.cid)
+    if room.host == p.cid:
+        room.host = next(iter(room.players), None)
+    if not room.players:
+        rooms.pop(room.code, None)
+        return
+    if room.drawer == p.cid and room.phase in ("choosing", "drawing"):
+        end_round(room, "drawer_left")
+    elif room.phase in ("choosing", "drawing", "round_end") and len(room.players) < 2:
+        abort_game(room)
+    syschat(room, "%s 离开了房间" % p.name)
+
+
+# ---------------------------------------------------------------- 玩家动作
+def sticker_list():
+    """扫描表情包目录，只收常见图片格式且不超过大小上限的文件。"""
+    try:
+        names = os.listdir(STICKER_DIR)
+    except OSError:
+        return []
+    out = []
+    for n in sorted(names):
+        p = os.path.join(STICKER_DIR, n)
+        try:
+            if (os.path.splitext(n)[1].lower() in STICKER_EXT
+                    and os.path.isfile(p) and os.path.getsize(p) <= STICKER_MAX):
+                out.append(n)
+        except OSError:
+            continue
+    return out
+
+
+def sticker_url(name):
+    """地址带上文件修改时间和大小：文件被替换后地址会变，浏览器不会拿旧缓存。"""
+    try:
+        st = os.stat(os.path.join(STICKER_DIR, name))
+        v = "%d-%d" % (int(st.st_mtime), st.st_size)
+    except OSError:
+        v = "0"
+    return "/stickers/" + quote(name) + "?v=" + v
+
+
+def sticker_watch():
+    """目录里的图片有增删或替换时，主动把新列表推给所有在线玩家。"""
+    last = None
+    while True:
+        time.sleep(2)
+        try:
+            cur = [(n, sticker_url(n)) for n in sticker_list()]
+        except OSError:
+            continue
+        if cur == last:
+            continue
+        last = cur
+        msg = {"type": "stickers", "stickers": [{"name": n, "url": u} for n, u in cur]}
+        with LOCK:
+            for p in list(players.values()):
+                send(p, msg)
+
+
+def act_join(p, d):
+    name = str(d.get("name", "")).strip()[:12]
+    if name:
+        p.name = name
+    code = str(d.get("room", "") or "0000").strip()
+    room = rooms.get(code)
+    if room is None:
+        return "房间不存在"
+    if len(room.players) >= MAX_PLAYERS:
+        return "房间已满"
+    if p.room is room:           # 重复点击加入同一个房间，只同步昵称
+        push_states()
+        return None
+    if p.room is not None:
+        leave_room(p)
+    room.players[p.cid] = p
+    p.room = room
+    if room.phase in ("choosing", "drawing", "round_end"):
+        room.order.append(p.cid)      # 中途加入：本局后段轮到他作画
+    if room.host is None or room.host not in room.players:
+        room.host = p.cid
+    syschat(room, "%s 加入了房间" % p.name)
+    send(p, {"type": "canvas_reset", "ops": room.ops})
+    push_states()
+    return None
+
+
+def act_create(p, d):
+    name = str(d.get("name", "")).strip()[:16] or ("%s的房间" % p.name)
+    private = bool(d.get("private"))
+    for _ in range(100):
+        code = str(random.randint(1000, 9999))
+        if code not in rooms:
+            break
+    else:
+        return "房间号分配失败，请重试"
+    rooms[code] = Room(code, name, private)
+    return act_join(p, {"room": code})
+
+
+def act_settings(p, d):
+    room = p.room
+    if room is None or room.host != p.cid:
+        return "只有房主可以修改设置"
+    if room.phase not in ("waiting", "game_over"):
+        return "游戏进行中不能修改设置"
+    s = room.settings
+    if "round_time" in d:
+        s["round_time"] = min(max(int(d["round_time"]), 20), 300)
+    if "rounds" in d:
+        s["rounds"] = min(max(int(d["rounds"]), 1), 10)
+    if "difficulty" in d:
+        s["difficulty"] = int(d["difficulty"]) if int(d["difficulty"]) in (0, 1, 2, 3) else 0
+    if "category" in d:
+        cat = str(d["category"])
+        s["category"] = cat if cat in CATEGORIES else "全部"
+    push_states()
+    return None
+
+
+def act_start(p, d=None):
+    room = p.room
+    if room is None or room.host != p.cid:
+        return "只有房主可以开始游戏"
+    if room.phase not in ("waiting", "game_over"):
+        return "游戏已经在进行中"
+    return start_game(room)
+
+
+def act_pick(p, d):
+    room = p.room
+    if room is None or room.phase != "choosing" or room.drawer != p.cid:
+        return "现在不是你在选词"
+    pick_word(room, d.get("index", 0))
+    return None
+
+
+def act_reroll(p, d=None):
+    room = p.room
+    if room is None or room.phase != "choosing" or room.drawer != p.cid:
+        return "现在不是你在选词"
+    room.choices = pick_words(room, 3, exclude=room.choices)
+    push_states()
+    return None
+
+
+def act_sticker(p, d):
+    room = p.room
+    name = os.path.basename(str(d.get("name", "")))
+    if room is None or name not in sticker_list():
+        return "表情不存在"
+    m = {"type": "chat", "kind": "sticker", "cid": p.cid, "name": p.name,
+         "url": sticker_url(name), "ts": int(time.time() * 1000)}
+    room.chat_log.append(m)
+    del room.chat_log[:-60]
+    bcast(room, m)
+    return None
+
+
+def act_skip(p, d=None):
+    room = p.room
+    if room is None or room.phase != "drawing" or room.drawer != p.cid:
+        return "现在不是你在作画"
+    end_round(room, "skip")
+    return None
+
+
+def clamp(v):
+    return round(min(max(float(v), 0.0), 1.0), 4)
+
+
+def clean_ops(ops):
+    out = []
+    for op in ops[:60]:
+        if not isinstance(op, dict):
+            continue
+        t = op.get("t")
+        color = str(op.get("c", "#000000"))[:16]
+        try:
+            if t == "s":
+                pts = [[clamp(x), clamp(y)] for x, y in op.get("p", [])[:800]]
+                w = min(max(float(op.get("w", 4)), 1.0), 60.0)
+                if pts:
+                    out.append({"t": "s", "c": color, "w": w, "p": pts})
+            elif t == "f":
+                out.append({"t": "f", "c": color, "x": clamp(op.get("x", 0)), "y": clamp(op.get("y", 0))})
+            elif t == "c":
+                out.append({"t": "c"})
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def act_draw(p, d):
+    room = p.room
+    if room is None or room.phase != "drawing" or room.drawer != p.cid:
+        return "现在不是你在作画"
+    ops = clean_ops(d.get("ops", []))
+    if not ops:
+        return None
+    # 同一笔的后续点合并进上一条操作，撤销时才能整笔撤回
+    last_op = room.ops[-1] if room.ops else None
+    if (d.get("cont") and ops[0]["t"] == "s" and last_op and last_op["t"] == "s"
+            and last_op["c"] == ops[0]["c"] and last_op["w"] == ops[0]["w"]
+            and len(last_op["p"]) < 4000):
+        last_op["p"].extend(ops[0]["p"])
+    else:
+        room.ops.extend(ops)
+    del room.ops[:-8000]
+    bcast(room, {"type": "canvas", "ops": ops}, exclude=p.cid)
+    return None
+
+
+def act_undo(p, d=None):
+    room = p.room
+    if room is None or room.phase != "drawing" or room.drawer != p.cid:
+        return "现在不是你在作画"
+    if room.ops:
+        room.ops.pop()
+        bcast(room, {"type": "canvas_reset", "ops": room.ops})
+    return None
+
+
+def act_chat(p, d):
+    room = p.room
+    text = str(d.get("text", "")).strip()[:100]
+    if room is None or not text:
+        return None
+    if room.phase == "drawing" and p.cid != room.drawer and p.cid not in room.guessed:
+        g, a = norm(text), norm(room.word or "")
+        if g and g == a:
+            room.guessed.add(p.cid)
+            ratio = max(0.0, room.deadline - time.time()) / room.phase_dur if room.phase_dur else 0.0
+            pts = int(40 + 100 * ratio)
+            p.score += pts
+            drawer = room.players.get(room.drawer)
+            if drawer:
+                room.drawer_gain += 20   # 先记账，回合结束时再决定是否给作画者
+            m = {"type": "chat", "kind": "correct", "text": "%s 猜对了！ +%d 分" % (p.name, pts),
+                 "ts": int(time.time() * 1000)}
+            room.chat_log.append(m)
+            del room.chat_log[:-60]
+            bcast(room, m)
+            send(p, {"type": "notice", "text": "你猜对了！答案是「%s」 +%d 分" % (room.word, pts)})
+            if drawer and drawer.cid != p.cid:
+                send(drawer, {"type": "notice", "text": "%s 猜中了你的画" % p.name})
+            push_states()
+            others = [x for x in room.players.values() if x.cid != room.drawer]
+            if others and all(x.cid in room.guessed for x in others):
+                end_round(room, "all")
+            return None
+    # 聊天框对所有人开放；只有作画阶段消息里带答案的，别人看到的是 ***
+    m = {"type": "chat", "kind": "user", "cid": p.cid, "name": p.name, "text": text,
+         "ts": int(time.time() * 1000)}
+    if room.phase == "drawing" and room.word and norm(room.word) in norm(text):
+        m["spoiler"] = True
+    room.chat_log.append(m)
+    del room.chat_log[:-60]
+    for x in room.players.values():
+        send(x, chat_view(m, x.cid))
+    return None
+
+
+ACTIONS = {
+    "join": act_join,
+    "create_room": act_create,
+    "settings": act_settings,
+    "start": act_start,
+    "pick": act_pick,
+    "reroll": act_reroll,
+    "skip": act_skip,
+    "draw": act_draw,
+    "undo": act_undo,
+    "chat": act_chat,
+    "sticker": act_sticker,
+}
+
+
+def dispatch(p, d):
+    t = d.get("type")
+    if t == "leave":
+        leave_room(p)
+        push_states()
+        return None
+    fn = ACTIONS.get(t)
+    if fn is None:
+        return "未知操作"
+    return fn(p, d)
+
+
+# ---------------------------------------------------------------- 后台计时线程
+def ticker():
+    last_push = 0.0
+    while True:
+        time.sleep(0.2)
+        now = time.time()
+        with LOCK:
+            for room in list(rooms.values()):
+                if room.phase in ("choosing", "drawing", "round_end") and now >= room.deadline:
+                    if room.phase == "choosing":
+                        pick_word(room, 0)
+                    elif room.phase == "drawing":
+                        end_round(room, "timeout")
+                    else:
+                        next_turn(room)
+                if cat_hint_on(room) and not room.cat_hinted:
+                    room.cat_hinted = True
+                    syschat(room, "提示：答案共 %d 个字，属于「%s」类" % (len(room.word), room.word_cat))
+            for p in list(players.values()):
+                if not p.online and now - p.last_seen > OFFLINE_GRACE:
+                    leave_room(p)
+                    players.pop(p.cid, None)
+            if now - last_push >= 1.0:
+                last_push = now
+                for room in rooms.values():
+                    if room.phase in ("choosing", "drawing", "round_end"):
+                        for p in room.players.values():
+                            send(p, state_for(p))
+
+
+# ---------------------------------------------------------------- 斗地主
+DDZ_BID_SEC = max(1.0, float(os.environ.get("DDZ_BID_SEC", "15")))      # 叫分超时
+DDZ_PLAY_SEC = max(1.0, float(os.environ.get("DDZ_PLAY_SEC", "30")))    # 出牌超时
+DDZ_START_SEC = max(0.2, float(os.environ.get("DDZ_START_SEC", "2")))   # 满座后多久发牌
+DDZ_BOT_SEC = max(0.1, float(os.environ.get("DDZ_BOT_SEC", "1")))       # 电脑托管的出手间隔
+DDZ_OFFLINE_SEC = max(1.0, float(os.environ.get("DDZ_OFFLINE_SEC", "20")))  # 等待/结算阶段离线座位保留时长
+
+ddz_players = {}         # cid -> DPlayer
+ddz_rooms = {}           # code -> DRoom
+
+
+class DPlayer:
+    def __init__(self, cid):
+        self.cid = cid
+        self.name = "玩家" + cid[:4].upper()
+        self.room = None
+        self.seat = -1
+        self.q = queue.Queue(maxsize=4000)
+        self.conn = None        # 当前 SSE 连接令牌
+        self.online = True
+        self.last_seen = time.time()
+
+
+class DSeat:
+    def __init__(self, cid, name):
+        self.cid = cid
+        self.name = name
+        self.score = 0
+        self.auto = False       # 掉线、离开或手动托管
+        self.manual_auto = False  # 真人手动开启的托管模式
+        self.gone = False       # 玩家主动离开了房间
+        self.bot = False        # 电脑玩家
+        self.again = False      # 结算后点了「再来一局」
+        self.bids = []          # 本局叫分记录
+        self.last = None        # 本轮最后动作
+
+
+class DRoom:
+    def __init__(self, code, name):
+        self.code = code
+        self.name = name
+        self.seats = [None, None, None]
+        self.game = None
+        self.phase = "waiting"  # waiting / bidding / playing / over
+        self.deadline = 0.0
+        self.phase_dur = 0.0
+        self.start_at = 0.0     # 满座后自动发牌的时间点
+        self.round = 0
+        self.bot_seq = 0
+        self.ai_token = 0       # 每次设置倒计时自增，用来丢弃过期的 AI 结果
+        self.ai_pending = None  # 正在等待的 AI 决策
+
+
+def ddz_send(p, msg):
+    try:
+        p.q.put_nowait(msg)
+    except queue.Full:
+        pass
+
+
+def ddz_seat_of(room, cid):
+    for i, st in enumerate(room.seats):
+        if st is not None and st.cid == cid:
+            return i
+    return -1
+
+
+def ddz_sync_auto(room):
+    """掉线或已离开的座位交给电脑托管，重连后恢复成人。"""
+    for st in room.seats:
+        if st is None:
+            continue
+        pl = ddz_players.get(st.cid)
+        st.auto = st.bot or st.gone or st.manual_auto or not (pl is not None and pl.online)
+
+
+def ddz_state_for(p):
+    now = int(time.time() * 1000)
+    s = {"type": "ddz_state", "now": now,
+         "you": {"cid": p.cid, "name": p.name},
+         "lobby": {"rooms": [{"code": r.code, "name": r.name, "phase": r.phase, "round": r.round,
+                              "count": sum(1 for x in r.seats if x is not None)}
+                             for r in sorted(ddz_rooms.values(), key=lambda x: x.code)]}}
+    room = p.room
+    if room is None:
+        s["room"] = None
+        return s
+    g = room.game
+    ai_on = ddz_ai.is_ready()
+    seats = []
+    for i, st in enumerate(room.seats):
+        if st is None:
+            seats.append({"seat": i, "empty": True})
+            continue
+        pl = ddz_players.get(st.cid)
+        seats.append({"seat": i, "empty": False, "cid": st.cid, "name": st.name, "score": st.score,
+                      "online": bool(pl is not None and pl.online), "auto": st.auto, "bot": st.bot,
+                      "manual_auto": st.manual_auto, "ai": bool(st.bot and ai_on),
+                      "again": st.again, "bids": list(st.bids), "last": st.last,
+                      "landlord": bool(g is not None and g.landlord == i),
+                      "count": len(g.hands[i]) if g is not None else 0})
+    s["room"] = {
+        "code": room.code, "name": room.name, "phase": room.phase, "round": room.round,
+        "seats": seats, "you_seat": p.seat,
+        "hand": list(g.hands[p.seat]) if g is not None else [],
+        "bottom": list(g.bottom) if g is not None and g.landlord is not None else [],
+        "turn": g.turn if g is not None else -1,
+        "deadline": int(room.deadline * 1000) if room.deadline else 0,
+        "phase_dur": room.phase_dur,
+        "base": g.base if g is not None else 0,
+        "highest": g.highest if g is not None else 0,
+        "bombs": g.bombs if g is not None else 0,
+        "last": ({"seat": g.last["seat"], "cards": list(g.last["cards"]),
+                  "kind": g.last["hand"]["type"]} if g is not None and g.last else None),
+        "result": g.result if g is not None else None,
+        "start_in": max(0, int((room.start_at - time.time()) * 1000)) if room.start_at else 0,
+    }
+    return s
+
+
+def ddz_push():
+    for p in list(ddz_players.values()):
+        ddz_send(p, ddz_state_for(p))
+
+
+def ddz_arm(room):
+    """给当前行动的人设倒计时；AI 电脑/手动托管走后台请求，普通托管用短间隔。"""
+    room.ai_token += 1
+    room.ai_pending = None
+    g = room.game
+    if g is None or room.phase not in ("bidding", "playing") or g.phase not in ("bidding", "playing"):
+        room.deadline = 0.0
+        room.phase_dur = 0.0
+        return
+    seat = g.turn
+    st = room.seats[seat] if 0 <= seat < 3 else None
+    dur = DDZ_BID_SEC if g.phase == "bidding" else DDZ_PLAY_SEC
+    use_ai = bool(st is not None and st.auto and (st.bot or st.manual_auto) and ddz_ai.is_ready())
+    if use_ai and g.phase == "playing" and not g.moves(seat):
+        use_ai = False              # 没有能压的牌：直接由规则托管过牌
+    if st is not None and st.auto:
+        if use_ai:
+            cfg = ddz_ai.load_config()
+            dur = float(cfg.get("timeout_sec") or 12.0) + 0.5
+        else:
+            dur = DDZ_BOT_SEC
+    room.phase_dur = dur
+    room.deadline = time.time() + dur
+    if use_ai:
+        ddz_ai_start(room, seat, g)
+
+
+def ddz_ai_start(room, seat, g):
+    """在持锁状态下抓取局面快照，然后交给后台线程请求模型。"""
+    cfg = ddz_ai.load_config()
+    if g.phase == "bidding":
+        kind = "bid"
+        options = ddz_ai.bid_options(g)
+    else:
+        kind = "play"
+        options = ddz_ai.play_options(g, seat, cfg)
+        if not options or (len(options) == 1 and options[0].get("pass")):
+            return
+    names = [st.name if st is not None else "座位%d" % i for i, st in enumerate(room.seats)]
+    snap = ddz_ai.make_snapshot(g, seat, names)
+    token = room.ai_token
+    room.ai_pending = {"token": token, "seat": seat, "kind": kind}
+    threading.Thread(target=ddz_ai_worker,
+                     args=(room, token, seat, kind, snap, options, cfg),
+                     daemon=True, name="ddz-ai").start()
+
+
+def ddz_ai_worker(room, token, seat, kind, snap, options, cfg):
+    """后台线程：请求模型；返回后校验局面未变化再执行，失败回退到规则策略。"""
+    idx, err_text = None, None
+    try:
+        idx, err_text, _raw = ddz_ai.choose(cfg, snap, kind, options)
+    except Exception as e:
+        idx, err_text = None, str(e)
+    with LOCK:
+        if ddz_rooms.get(room.code) is not room:
+            return
+        pend = room.ai_pending
+        if not pend or pend.get("token") != token:
+            return
+        g = room.game
+        st = room.seats[seat] if 0 <= seat < 3 else None
+        if (g is None or st is None or not st.auto or not (st.bot or st.manual_auto)
+                or g.turn != seat or room.phase not in ("bidding", "playing")):
+            return
+        if not ddz_ai.is_ready():
+            idx, err_text = None, "AI 已关闭"
+        room.ai_pending = None
+        ok, action_err = False, None
+        if idx is not None and 0 <= idx < len(options):
+            opt = options[idx]
+            if kind == "bid" and g.phase == "bidding" and "score" in opt:
+                action_err = ddz_do_bid(room, seat, opt["score"])
+            elif kind == "play" and g.phase == "playing":
+                if opt.get("pass"):
+                    action_err = ddz_do_pass(room, seat)
+                else:
+                    action_err = ddz_do_play(room, seat, opt.get("cards") or [])
+            else:
+                action_err = "决策阶段已变化"
+            if action_err:
+                err_text = action_err
+            else:
+                ok = True
+        if not ok:
+            if (room.game is g and g.turn == seat
+                    and room.phase in ("bidding", "playing") and room.ai_token == token):
+                room.ai_pending = None
+                print("[DDZ AI] 回退规则 room=%s seat=%d reason=%s"
+                      % (room.code, seat, str(err_text or "未知")[:160]), flush=True)
+                ddz_auto(room)
+        else:
+            print("[DDZ AI] room=%s seat=%d %s=%d" % (room.code, seat, kind, idx), flush=True)
+        ddz_push()
+
+
+def ddz_start(room):
+    room.round += 1
+    room.game = ddz.Game(random.Random())
+    room.phase = "bidding"
+    room.start_at = 0.0
+    for st in room.seats:
+        if st is not None:
+            st.bids = []
+            st.last = None
+            st.again = False
+    ddz_sync_auto(room)
+    ddz_arm(room)
+
+
+def ddz_settle(room):
+    """一局结束：累加积分，释放托管/已离开的座位。"""
+    g = room.game
+    for i, st in enumerate(room.seats):
+        if st is not None:
+            st.score += g.result["deltas"][i]
+            st.again = False
+    room.phase = "over"
+    room.deadline = 0.0
+    room.phase_dur = 0.0
+    room.start_at = 0.0
+    room.ai_token += 1
+    room.ai_pending = None
+    for i, st in enumerate(room.seats):
+        if st is None:
+            continue
+        pl = ddz_players.get(st.cid)
+        if not st.bot and (st.gone or pl is None or not pl.online):
+            room.seats[i] = None
+            if pl is not None and pl.room is room:
+                pl.room = None
+                pl.seat = -1
+    if not any(room.seats) and room.code != "0000":
+        ddz_rooms.pop(room.code, None)
+
+
+def ddz_leave(p):
+    room = p.room
+    if room is None:
+        return
+    i = p.seat
+    st = room.seats[i] if 0 <= i < 3 else None
+    p.room = None
+    p.seat = -1
+    if st is None or st.cid != p.cid:
+        return
+    if room.phase in ("bidding", "playing"):
+        st.gone = True              # 本局由电脑托管到结束
+        st.auto = True
+    else:
+        room.seats[i] = None
+        room.start_at = 0.0
+    if not any(room.seats) and room.code != "0000":
+        ddz_rooms.pop(room.code, None)
+
+
+def ddz_join(p, code):
+    room = ddz_rooms.get(code)
+    if room is None:
+        return "房间不存在"
+    i = ddz_seat_of(room, p.cid)
+    if i >= 0:                      # 已经在房间里：只同步昵称
+        room.seats[i].name = p.name
+        return None
+    if p.room is not None:
+        ddz_leave(p)
+    free = [i for i, st in enumerate(room.seats) if st is None]
+    if not free:
+        return "房间已满"
+    i = free[0]
+    room.seats[i] = DSeat(p.cid, p.name)
+    p.room = room
+    p.seat = i
+    ddz_ready(room)
+    return None
+
+
+def ddz_do_bid(room, seat, score):
+    g = room.game
+    deals = g.deals
+    err = g.bid(seat, score)
+    if err:
+        return err
+    st = room.seats[seat]
+    if g.deals != deals:            # 三人都不叫，重新发牌
+        for s in room.seats:
+            if s is not None:
+                s.bids = []
+                s.last = None
+    else:
+        st.bids.append(score)
+        st.last = {"type": "bid", "score": score}
+    if g.phase == "playing":
+        room.phase = "playing"
+        for s in room.seats:       # 叫分结束，桌面清空
+            if s is not None:
+                s.last = None
+    ddz_arm(room)
+    return None
+
+
+def ddz_do_play(room, seat, cards):
+    g = room.game
+    err = g.play(seat, cards)
+    if err:
+        return err
+    room.seats[seat].last = {"type": "play", "cards": list(g.last["cards"]),
+                             "kind": g.last["hand"]["type"]}
+    if g.phase == "over":
+        ddz_settle(room)
+    else:
+        ddz_arm(room)
+    return None
+
+
+def ddz_do_pass(room, seat):
+    g = room.game
+    err = g.pass_turn(seat)
+    if err:
+        return err
+    room.seats[seat].last = {"type": "pass"}
+    if g.last is None:              # 两家不出，桌面清空
+        for s in room.seats:
+            if s is not None:
+                s.last = None
+    ddz_arm(room)
+    return None
+
+
+def ddz_auto(room):
+    """轮到电脑/托管座位或超时：电脑按牌力叫分，其余沿用最小提示动作。"""
+    g = room.game
+    if g is None or room.phase not in ("bidding", "playing"):
+        return
+    seat = g.turn
+    st = room.seats[seat]
+    if st is None:
+        return
+    act, arg = g.bot_move(seat) if (st.bot or st.manual_auto) else g.auto_move(seat)
+    if act == "bid":
+        ddz_do_bid(room, seat, arg)
+    elif act == "play":
+        ddz_do_play(room, seat, arg)
+    else:
+        ddz_do_pass(room, seat)
+
+
+def ddz_act_join(p, d):
+    name = str(d.get("name", "")).strip()[:12]
+    if name:
+        p.name = name
+    return ddz_join(p, str(d.get("room", "") or "0000").strip())
+
+
+def ddz_act_create(p, d):
+    nick = str(d.get("name", "")).strip()[:12]
+    if nick:
+        p.name = nick
+    name = str(d.get("room_name", "")).strip()[:16] or ("%s的房间" % p.name)
+    for _ in range(100):
+        code = str(random.randint(1000, 9999))
+        if code not in ddz_rooms:
+            break
+    else:
+        return "房间号分配失败，请重试"
+    ddz_rooms[code] = DRoom(code, name)
+    return ddz_join(p, code)
+
+
+def ddz_act_leave(p, d=None):
+    ddz_leave(p)
+    return None
+
+
+def ddz_act_auto(p, d=None):
+    """真人手动开启/取消托管；当前回合立刻按新状态重设倒计时。"""
+    room = p.room
+    if room is None:
+        return "你不在房间里"
+    st = room.seats[p.seat] if 0 <= p.seat < 3 else None
+    if st is None or st.bot:
+        return "当前座位不支持托管"
+    if st.gone:
+        return "你已离开房间"
+    if isinstance(d, dict) and d.get("enabled") is not None:
+        new_val = bool(d.get("enabled"))
+    else:
+        new_val = not st.manual_auto
+    if st.manual_auto == new_val:
+        return None
+    old_auto = st.auto
+    st.manual_auto = new_val
+    ddz_sync_auto(room)
+    if (room.phase in ("bidding", "playing") and room.game is not None
+            and room.game.turn == p.seat and st.auto != old_auto):
+        ddz_arm(room)
+    return None
+
+
+def ddz_act_again(p, d=None):
+    room = p.room
+    if room is None or room.phase != "over":
+        return "现在不能再来一局"
+    st = room.seats[p.seat] if 0 <= p.seat < 3 else None
+    if st is None:
+        return "你已经不在座位上"
+    st.again = True
+    ddz_ready(room)
+    return None
+
+
+def ddz_ready(room):
+    """等待阶段满座后定时发牌；结算阶段真人全部准备后发牌（电脑视为已准备）。"""
+    if not all(room.seats):
+        room.start_at = 0.0
+        return
+    if room.phase == "waiting":
+        if not room.start_at:
+            room.start_at = time.time() + DDZ_START_SEC
+    elif room.phase == "over" and all(s.again or s.bot for s in room.seats):
+        ddz_start(room)
+
+
+def ddz_act_add_bot(p, d=None):
+    room = p.room
+    if room is None:
+        return "你不在房间里"
+    if room.phase not in ("waiting", "over"):
+        return "对局进行中，不能添加电脑"
+    free = [i for i, st in enumerate(room.seats) if st is None]
+    if not free:
+        return "房间已满"
+    room.bot_seq += 1
+    st = DSeat("bot-%d%04d" % (int(time.time() * 1000), random.randint(0, 9999)),
+               "电脑%d" % room.bot_seq)
+    st.bot = True
+    st.auto = True
+    room.seats[free[0]] = st
+    ddz_ready(room)
+    return None
+
+
+def ddz_act_remove_bot(p, d):
+    room = p.room
+    if room is None:
+        return "你不在房间里"
+    if room.phase not in ("waiting", "over"):
+        return "对局进行中，不能移除电脑"
+    try:
+        i = int(d.get("seat", -1))
+    except (TypeError, ValueError):
+        i = -1
+    st = room.seats[i] if 0 <= i < 3 else None
+    if st is None or not st.bot:
+        return "这个座位不是电脑"
+    room.seats[i] = None
+    ddz_ready(room)
+    return None
+
+
+def ddz_act_bid(p, d):
+    room = p.room
+    if room is None or room.game is None or room.phase != "bidding":
+        return "现在不是叫分阶段"
+    if room.game.turn != p.seat:
+        return "还没轮到你叫分"
+    try:
+        score = int(d.get("score", -1))
+    except (TypeError, ValueError):
+        return "叫分无效"
+    return ddz_do_bid(room, p.seat, score)
+
+
+def ddz_act_play(p, d):
+    room = p.room
+    if room is None or room.game is None or room.phase != "playing":
+        return "现在不是出牌阶段"
+    if room.game.turn != p.seat:
+        return "还没轮到你出牌"
+    cards = d.get("cards")
+    if not isinstance(cards, list):
+        return "出牌参数错误"
+    return ddz_do_play(room, p.seat, cards)
+
+
+def ddz_act_pass(p, d=None):
+    room = p.room
+    if room is None or room.game is None or room.phase != "playing":
+        return "现在不是出牌阶段"
+    if room.game.turn != p.seat:
+        return "还没轮到你出牌"
+    return ddz_do_pass(room, p.seat)
+
+
+DDZ_ACTIONS = {
+    "ddz_join": ddz_act_join,
+    "ddz_create": ddz_act_create,
+    "ddz_leave": ddz_act_leave,
+    "ddz_again": ddz_act_again,
+    "ddz_add_bot": ddz_act_add_bot,
+    "ddz_remove_bot": ddz_act_remove_bot,
+    "ddz_auto": ddz_act_auto,
+    "ddz_bid": ddz_act_bid,
+    "ddz_play": ddz_act_play,
+    "ddz_pass": ddz_act_pass,
+}
+
+
+def ddz_dispatch(p, d):
+    """返回 (错误信息, 额外字段)。提示只读，不改变状态。"""
+    t = d.get("type")
+    if t == "ddz_hint":
+        room = p.room
+        if room is None or room.game is None or room.phase != "playing":
+            return "现在不是出牌阶段", None
+        if room.game.turn != p.seat:
+            return "还没轮到你出牌", None
+        try:
+            idx = int(d.get("idx", 0))
+        except (TypeError, ValueError):
+            idx = 0
+        moves = room.game.moves(p.seat)
+        if not moves:
+            return "没有能压过的牌", None
+        return None, {"cards": moves[idx % len(moves)], "count": len(moves)}
+    fn = DDZ_ACTIONS.get(t)
+    if fn is None:
+        return "未知操作", None
+    return fn(p, d), None
+
+
+def ddz_ticker():
+    while True:
+        time.sleep(0.2)
+        now = time.time()
+        with LOCK:
+            changed = False
+            for room in list(ddz_rooms.values()):
+                before = [st.auto if st is not None else None for st in room.seats]
+                ddz_sync_auto(room)
+                after = [st.auto if st is not None else None for st in room.seats]
+                if before != after:
+                    changed = True
+                    g0 = room.game
+                    cur = g0.turn if g0 is not None and 0 <= g0.turn < 3 else -1
+                    if room.phase in ("bidding", "playing") and cur >= 0 and before[cur] != after[cur]:
+                        ddz_arm(room)
+                if room.phase == "waiting":
+                    if all(room.seats) and room.start_at and now >= room.start_at:
+                        ddz_start(room)
+                        changed = True
+                        continue
+                    if not all(room.seats):
+                        room.start_at = 0.0
+                if room.phase in ("waiting", "over"):
+                    for i, st in enumerate(room.seats):
+                        if st is None or st.gone or st.bot:
+                            continue
+                        pl = ddz_players.get(st.cid)
+                        if pl is None or (not pl.online and now - pl.last_seen > DDZ_OFFLINE_SEC):
+                            room.seats[i] = None
+                            room.start_at = 0.0
+                            if pl is not None and pl.room is room:
+                                pl.room = None
+                                pl.seat = -1
+                            changed = True
+                    if not any(room.seats) and room.code != "0000":
+                        ddz_rooms.pop(room.code, None)
+                elif room.deadline and now >= room.deadline:
+                    ddz_auto(room)
+                    changed = True
+            for p in list(ddz_players.values()):
+                if not p.online and p.room is None and now - p.last_seen > OFFLINE_GRACE:
+                    ddz_players.pop(p.cid, None)
+            if changed:
+                ddz_push()
+
+
+# ---------------------------------------------------------------- HTTP
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def _send(self, body, ctype, code=200, cache="no-store", extra_headers=None):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache)
+        for k, v in (extra_headers or []):
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, obj, code=200, extra_headers=None):
+        self._send(json.dumps(obj, ensure_ascii=False).encode("utf-8"),
+                   "application/json; charset=utf-8", code, extra_headers=extra_headers)
+
+    def _redirect(self, location, extra_headers=None):
+        body = b""
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (extra_headers or []):
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _cookie(self, name):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == name:
+                return v.strip()
+        return ""
+
+    def _auth_user(self):
+        return auth_user_from_token(self._cookie(AUTH_COOKIE))
+
+    def _file(self, name):
+        try:
+            with open(os.path.join(HERE, name), "rb") as f:
+                self._send(f.read(), "text/html; charset=utf-8")
+        except FileNotFoundError:
+            self._json({"error": "%s 缺失" % name}, 500)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        if u.path in ("/login", "/login.html"):
+            self._file("login.html")
+            return
+        if u.path == "/logout":
+            self._redirect("/login", [("Set-Cookie", "%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" % AUTH_COOKIE)])
+            return
+        if self._auth_user() is None:
+            if u.path in ("/", "/index.html", "/draw", "/draw.html", "/ddz", "/ddz.html"):
+                nxt = u.path + (("?" + u.query) if u.query else "")
+                self._redirect("/login?next=" + quote(nxt, safe="/"))
+            else:
+                self._json({"error": "请先登录"}, 401)
+            return
+        if u.path in ("/", "/index.html"):
+            self._file("index.html")
+        elif u.path in ("/draw", "/draw.html"):
+            self._file("draw.html")
+        elif u.path in ("/ddz", "/ddz.html"):
+            self._file("ddz.html")
+        elif u.path == "/api/events":
+            self._sse((parse_qs(u.query).get("cid") or [""])[0])
+        elif u.path == "/api/ddz/events":
+            self._ddz_sse((parse_qs(u.query).get("cid") or [""])[0])
+        elif u.path == "/api/ddz/ai":
+            self._json(ddz_ai.public_config())
+        elif u.path == "/health":
+            with LOCK:
+                self._json({"ok": True, "players": len(players), "rooms": len(rooms),
+                            "words": len(WORDS), "categories": len(CATEGORIES)})
+        elif u.path == "/api/stickers":
+            self._json({"stickers": [{"name": n, "url": sticker_url(n)}
+                                     for n in sticker_list()]})
+        elif u.path.startswith("/stickers/"):
+            name = os.path.basename(unquote(u.path[len("/stickers/"):]))
+            ctype = STICKER_EXT.get(os.path.splitext(name)[1].lower())
+            if not ctype or name not in sticker_list():
+                self._json({"error": "not found"}, 404)
+                return
+            try:
+                with open(os.path.join(STICKER_DIR, name), "rb") as f:
+                    self._send(f.read(), ctype, cache="max-age=3600")
+            except OSError:
+                self._json({"error": "not found"}, 404)
+        else:
+            self._json({"error": "not found"}, 404)
+
+    def _ai_config_post(self):
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > 20000:
+                raise ValueError
+            d = json.loads(self.rfile.read(n).decode("utf-8"))
+            if not isinstance(d, dict):
+                raise ValueError
+        except (ValueError, UnicodeDecodeError):
+            self._json({"ok": False, "error": "请求格式错误"}, 400)
+            return
+        try:
+            ddz_ai.save_config(d)
+        except ValueError as e:
+            self._json({"ok": False, "error": str(e)}, 400)
+            return
+        with LOCK:
+            ddz_push()
+        self._json({"ok": True, "config": ddz_ai.public_config()})
+
+    def _login_post(self):
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > 2000:
+                raise ValueError
+            d = json.loads(self.rfile.read(n).decode("utf-8"))
+            if not isinstance(d, dict):
+                raise ValueError
+            name = str(d.get("name", "")).strip()
+        except (ValueError, UnicodeDecodeError):
+            self._json({"ok": False, "error": "请求格式错误"}, 400)
+            return
+        if name not in ALLOWED_USERS:
+            self._json({"ok": False, "error": "你不是名单内人员，无法进入"}, 403)
+            return
+        cookie = "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax" % (
+            AUTH_COOKIE, auth_token(name), AUTH_MAX_AGE)
+        self._json({"ok": True, "name": name}, extra_headers=[("Set-Cookie", cookie)])
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        if path == "/api/login":
+            self._login_post()
+            return
+        if path == "/api/logout":
+            self._json({"ok": True}, extra_headers=[
+                ("Set-Cookie", "%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" % AUTH_COOKIE)])
+            return
+        if self._auth_user() is None:
+            self._json({"error": "请先登录"}, 401)
+            return
+        if path == "/api/ddz/ai":
+            self._ai_config_post()
+            return
+        if path not in ("/api/action", "/api/ddz/action"):
+            self._json({"error": "not found"}, 404)
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > 500000:
+                raise ValueError
+            d = json.loads(self.rfile.read(n).decode("utf-8"))
+            cid = str(d.get("cid", ""))
+            if not cid or len(cid) > 64:
+                raise ValueError
+        except (ValueError, UnicodeDecodeError):
+            self._json({"error": "bad request"}, 400)
+            return
+        extra = None
+        with LOCK:
+            if path == "/api/ddz/action":
+                p = ddz_players.get(cid)
+                if p is None:
+                    self._json({"error": "尚未连接，请刷新页面"}, 409)
+                    return
+                try:
+                    err, extra = ddz_dispatch(p, d)
+                except Exception as e:  # 单个玩家的坏请求不应影响其他人
+                    err = "请求处理失败：%s" % e
+                if err is None and d.get("type") != "ddz_hint":
+                    ddz_push()
+            else:
+                p = players.get(cid)
+                if p is None:
+                    self._json({"error": "尚未连接，请刷新页面"}, 409)
+                    return
+                try:
+                    err = dispatch(p, d)
+                except Exception as e:  # 单个玩家的坏请求不应影响其他人
+                    err = "请求处理失败：%s" % e
+        res = {"ok": err is None, "error": err}
+        if extra:
+            res.update(extra)
+        self._json(res)
+
+    def _sse(self, cid):
+        if not cid or len(cid) > 64:
+            self._json({"error": "bad cid"}, 400)
+            return
+        tok = uuid.uuid4().hex
+        q = queue.Queue(maxsize=4000)   # 每个连接独立队列，避免旧连接抢走新连接的消息
+        with LOCK:
+            p = players.get(cid)
+            if p is None:
+                p = Player(cid)
+                players[cid] = p
+            p.q = q
+            p.conn = tok
+            p.online = True
+            send(p, state_for(p))
+            if p.room is not None:
+                for m in p.room.chat_log:
+                    send(p, chat_view(m, p.cid))
+                send(p, {"type": "canvas_reset", "ops": p.room.ops})
+        self._stream(p, q, tok)
+
+    def _ddz_sse(self, cid):
+        if not cid or len(cid) > 64:
+            self._json({"error": "bad cid"}, 400)
+            return
+        tok = uuid.uuid4().hex
+        q = queue.Queue(maxsize=4000)
+        with LOCK:
+            p = ddz_players.get(cid)
+            if p is None:
+                p = DPlayer(cid)
+                ddz_players[cid] = p
+            p.q = q
+            p.conn = tok
+            p.online = True
+            if p.room is None:              # 掉线后回来：找回原座位
+                for room in ddz_rooms.values():
+                    i = ddz_seat_of(room, cid)
+                    if i >= 0 and not room.seats[i].gone:
+                        p.room = room
+                        p.seat = i
+                        break
+            if p.room is not None:
+                ddz_sync_auto(p.room)
+            ddz_send(p, ddz_state_for(p))
+            ddz_push()
+        self._stream(p, q, tok, 3)
+
+    def _stream(self, p, q, tok, ping=12):
+        """把队列里的消息写成 SSE，直到连接断开或被新连接顶替。"""
+        try:
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        try:
+            while True:
+                try:
+                    msg = q.get(timeout=ping)
+                except queue.Empty:
+                    with LOCK:
+                        if p.conn != tok:
+                            break
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+                    continue
+                self.wfile.write(b"data: " + json.dumps(msg, ensure_ascii=False).encode("utf-8") + b"\n\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            with LOCK:
+                if p.conn == tok:
+                    p.conn = None
+                    p.online = False
+                    p.last_seen = time.time()
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128
+    allow_reuse_address = True
+
+
+def lan_urls():
+    urls = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("223.5.5.5", 80))
+        urls.append(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    for host in socket.gethostbyname_ex(socket.gethostname())[2]:
+        if host not in urls and not host.startswith("127."):
+            urls.append(host)
+    return urls
+
+
+if __name__ == "__main__":
+    rooms["0000"] = Room("0000", "大厅")
+    ddz_rooms["0000"] = DRoom("0000", "大厅")
+    threading.Thread(target=ticker, daemon=True).start()
+    threading.Thread(target=sticker_watch, daemon=True).start()
+    threading.Thread(target=ddz_ticker, daemon=True).start()
+    srv = Server(("0.0.0.0", PORT), Handler)
+    print("你画我猜已启动，词库 %d 词 / %d 个分类" % (len(WORDS), len(CATEGORIES)))
+    print("游戏选择页: http://127.0.0.1:%d/   （/draw 你画我猜，/ddz 斗地主）" % PORT)
+    print("本机访问:   http://127.0.0.1:%d" % PORT)
+    for ip in lan_urls():
+        print("局域网访问: http://%s:%d" % (ip, PORT))
+    print("按 Ctrl+C 停止")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\n已停止")

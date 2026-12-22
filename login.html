@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>身份认证 · 局域网小游戏</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f7;color:#222;min-height:100vh;display:flex;align-items:center;justify-content:center}
+.wrap{width:min(560px,92vw);padding:24px 0}
+.card{background:#fff;border-radius:18px;padding:28px 22px;box-shadow:0 6px 24px #0001}
+h1{margin:0 0 8px;font-size:26px;color:#4f7cff;text-align:center}
+.sub{margin:0 0 22px;text-align:center;color:#666;font-size:15px}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.names button{min-height:52px;border:2px solid #dce4ff;background:#f7f9ff;color:#22305c;border-radius:12px;font-size:18px;font-family:inherit;cursor:pointer;transition:border-color .15s,background .15s,transform .1s}
+.names button:hover{border-color:#4f7cff;background:#eef3ff}
+.names button:active{transform:scale(.98)}
+.names button:disabled{opacity:.55;cursor:default}
+.msg{min-height:22px;margin:16px 0 0;text-align:center;font-size:14px;color:#c0392b}
+.hint{margin:16px 0 0;text-align:center;color:#999;font-size:13px}
+@media(max-width:420px){ .names{grid-template-columns:1fr} h1{font-size:23px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>局域网小游戏</h1>
+    <p class="sub">你是谁？请选择你的名字进入</p>
+    <div class="names" id="names"></div>
+    <p class="msg" id="msg"></p>
+    <p class="hint">仅限名单内人员进入</p>
+  </div>
+</div>
+<script>
+const NAMES = ["周飞飞", "李汶昇", "郑淦玮", "陈明康", "唐舒畅"];
+const box = document.getElementById('names');
+const msg = document.getElementById('msg');
+let next = new URLSearchParams(location.search).get('next') || '/';
+if (!next.startsWith('/') || next.startsWith('//') || next.includes('\\')) next = '/';
+for (const name of NAMES) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = name;
+  b.onclick = () => login(name);
+  box.appendChild(b);
+}
+async function login(name) {
+  msg.textContent = '';
+  box.querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name})
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) {
+      location.href = next;
+      return;
+    }
+    msg.textContent = j.error || '进入失败，请重试';
+  } catch (e) {
+    msg.textContent = '网络异常，请重试';
+  }
+  box.querySelectorAll('button').forEach(b => b.disabled = false);
+}
+</script>
+</body>
+</html>

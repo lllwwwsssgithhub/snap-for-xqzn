@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>你画我猜 · 局域网版</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f7;color:#222}
+.hidden{display:none!important}
+button{cursor:pointer;border:0;border-radius:8px;padding:8px 14px;font-size:15px;background:#4f7cff;color:#fff}
+button.ghost{background:#e3e7f1;color:#333}
+button:disabled{opacity:.5;cursor:not-allowed}
+input,select{padding:8px 10px;border:1px solid #ccd1dd;border-radius:8px;font-size:15px;background:#fff}
+h4{margin:0 0 8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#222d;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw;text-align:center}
+#toast.show{opacity:.95}
+/* 登录 */
+#login{max-width:480px;margin:4vh auto;padding:20px;background:#fff;border-radius:14px;box-shadow:0 4px 20px #0001;width:94%}
+#login h1{margin:0 0 4px;font-size:28px;color:#4f7cff}
+#login .tip{color:#777;font-size:13px;margin:0 0 14px}
+#login input[type=text],#login #nameInput{width:100%}
+.card{border:1px solid #e6e9f2;border-radius:10px;padding:12px;margin-top:12px}
+.room{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed #e6e9f2;font-size:14px}
+.room:last-child{border:0}
+.room b{flex:1}
+.room span{color:#888;font-size:13px}
+#connTip{color:#999;font-size:12px;margin:12px 0 0}
+/* 游戏 */
+#game{display:grid;grid-template-columns:190px minmax(0,1fr) 270px;grid-template-rows:auto minmax(0,1fr);gap:8px;padding:8px;height:100vh}
+#top{grid-column:1/4;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border-radius:10px;padding:8px 12px}
+#roomInfo{font-weight:600}
+#roundInfo{color:#666;font-size:14px}
+#timer{flex:1;min-width:120px;height:22px;background:#e6e9f2;border-radius:11px;position:relative;overflow:hidden}
+#timerBar{position:absolute;left:0;top:0;bottom:0;width:0;background:#4f7cff;border-radius:11px;transition:width .2s linear}
+#timer.warn #timerBar{background:#ff5a5a}
+#timerText{position:absolute;inset:0;text-align:center;font-size:13px;line-height:22px;color:#111}
+#side,#chat,#main{background:#fff;border-radius:10px;padding:10px;min-height:0}
+#side{overflow:auto}
+.pl{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;font-size:14px;margin-bottom:4px;background:#f5f6fa}
+.pl.me{outline:2px solid #4f7cff55}
+.pl.drawer{background:#fff4d6}
+.pl b{margin-left:auto}
+.tag{font-style:normal;font-size:11px;padding:1px 5px;border-radius:6px;background:#ffd666;color:#664d00}
+.tag.ok{background:#52c41a;color:#fff}
+.tag.off{background:#bbb;color:#fff}
+#settings{margin-top:12px;font-size:13px;color:#555}
+#settings label{display:block;margin:8px 0 3px}
+#settings select{width:100%}
+#settings button{width:100%;margin-top:12px}
+#main{display:flex;flex-direction:column;gap:8px;overflow:hidden}
+#wordBar{text-align:center}
+#word{font-size:26px;font-weight:700;letter-spacing:4px;min-height:34px}
+#wordSub{font-size:13px;color:#888;min-height:18px}
+.cat{color:#e8590c;font-weight:600}
+#stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#cv{background:#fff;border:1px solid #d9dde8;border-radius:8px;max-width:100%;max-height:100%;aspect-ratio:4/3;touch-action:none;cursor:crosshair}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#ffffffd9;border-radius:8px;padding:16px;text-align:center}
+#overlay h3{margin:0;font-size:20px}
+#overlay .ans{font-size:34px;font-weight:700;color:#4f7cff;letter-spacing:3px}
+#overlay button{font-size:18px;padding:12px 22px}
+#overlay ol{margin:0;padding-left:22px;text-align:left;font-size:16px;line-height:1.8}
+#tools{display:flex;flex-direction:column;gap:6px}
+#swatches{display:flex;gap:5px;flex-wrap:wrap}
+.sw{width:26px;height:26px;border-radius:50%;border:2px solid #ccd1dd;cursor:pointer;padding:0}
+.sw.on{border-color:#4f7cff;box-shadow:0 0 0 2px #4f7cff55}
+.tool.on{background:#4f7cff;color:#fff}
+.sz{width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:#e3e7f1;border-radius:8px;cursor:pointer}
+.sz i{display:block;border-radius:50%;background:#333}
+.sz.on{outline:2px solid #4f7cff}
+#chat{display:flex;flex-direction:column}
+#chatLog{flex:1;overflow:auto;font-size:14px;min-height:120px}
+.msg{padding:4px 6px;border-radius:6px;margin-bottom:3px;word-break:break-word}
+.msg.sys{color:#888;font-size:12px;text-align:center}
+.msg.correct{color:#1a7f37;background:#e9f8ee;text-align:center;font-weight:600}
+.msg.user b{color:#4f7cff;margin-right:6px}
+.msg.mine{background:#eef3ff}
+.msg i{color:#aaa;font-size:12px}
+#chatForm{display:flex;gap:6px;margin-top:8px}
+#chat{position:relative}
+#emojiBtn{padding:8px 10px}
+#emojiPanel{position:absolute;left:10px;right:10px;bottom:58px;max-height:280px;overflow:auto;background:#fff;border:1px solid #d9dde8;border-radius:10px;box-shadow:0 4px 16px #0002;padding:8px;z-index:20}
+#emojiPanel h5{margin:6px 0 4px;font-size:12px;color:#888;font-weight:400}
+#emojiPanel h5:first-child{margin-top:0}
+#emojiPanel .em{display:inline-block;font-size:22px;padding:3px 5px;cursor:pointer;border-radius:6px}
+#emojiPanel .em:hover,#emojiPanel .stk:hover{background:#eef1f7}
+#emojiPanel .stk{width:64px;height:64px;object-fit:contain;margin:3px;cursor:pointer;vertical-align:middle;border-radius:6px}
+#emojiPanel .empty{color:#999;font-size:12px;padding:4px 2px}
+.msg.sticker img{max-width:120px;max-height:120px;display:block;margin-top:3px}
+#chatInput{flex:1;min-width:0}
+@media(max-width:860px){
+  #game{grid-template-columns:1fr;grid-template-rows:auto;height:auto}
+  #top,#side,#main,#chat{grid-column:1;grid-row:auto}
+  #stage{flex:none}
+  #cv{width:100%;max-height:none}
+  #chatLog{height:220px}
+  #word{font-size:22px}
+}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+
+<div id="login">
+  <h1>你画我猜</h1>
+  <p class="tip">局域网多人小游戏 · 把本页面地址发给同一 WiFi 下的朋友就能一起玩</p>
+  <input id="nameInput" type="text" maxlength="12" placeholder="你的昵称">
+  <div class="card"><h4>公开房间</h4><div id="roomList"></div></div>
+  <div class="card row">
+    <input id="codeInput" type="text" maxlength="4" placeholder="房间号（4 位）" style="flex:1">
+    <button id="joinCodeBtn">加入</button>
+  </div>
+  <div class="card row">
+    <input id="newRoomName" type="text" maxlength="16" placeholder="新房间名（可不填）" style="flex:1">
+    <label><input type="checkbox" id="privateChk"> 私密</label>
+    <button id="createBtn" class="ghost">创建房间</button>
+  </div>
+  <p id="connTip">正在连接服务器…</p>
+</div>
+
+<div id="game" class="hidden">
+  <div id="top">
+    <span id="roomInfo"></span><span id="roundInfo"></span>
+    <div id="timer"><i id="timerBar"></i><b id="timerText"></b></div>
+    <button id="inviteBtn" class="ghost">邀请</button>
+    <button id="muteBtn" class="ghost">声音:开</button>
+    <button id="leaveBtn" class="ghost">退出房间</button>
+  </div>
+  <div id="side">
+    <h4>玩家</h4><div id="players"></div>
+    <div id="settings"></div>
+  </div>
+  <div id="main">
+    <div id="wordBar"><div id="word"></div><div id="wordSub"></div></div>
+    <div id="stage">
+      <canvas id="cv" width="960" height="720"></canvas>
+      <div id="overlay" class="hidden"></div>
+    </div>
+    <div id="tools" class="hidden">
+      <div id="swatches"></div>
+      <div class="row">
+        <span id="sizes" class="row" style="gap:4px"></span>
+        <button class="tool on" data-tool="pen">画笔</button>
+        <button class="tool" data-tool="eraser">橡皮</button>
+        <button class="tool" data-tool="fill">填充</button>
+        <button id="undoBtn" class="ghost">撤销</button>
+        <button id="clearBtn" class="ghost">清空</button>
+        <button id="skipBtn" class="ghost">放弃本回合</button>
+      </div>
+    </div>
+  </div>
+  <div id="chat">
+    <div id="chatLog"></div>
+    <div id="emojiPanel" class="hidden"></div>
+    <form id="chatForm"><button type="button" id="emojiBtn" class="ghost">表情</button><input id="chatInput" type="text" maxlength="100" autocomplete="off" placeholder="说点什么…"><button>发送</button></form>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const W = 960, H = 720;
+const cv = $('cv'), ctx = cv.getContext('2d', {willReadFrequently:true});
+const COLORS = ['#000000','#7f7f7f','#ffffff','#e03131','#f08c00','#ffd43b','#2f9e44','#0ca678','#22b8cf','#1971c2','#6741d9','#c2255c','#8b5a2b','#f6c9a0','#ffc9de','#5c940d'];
+const SIZES = [3, 6, 12, 24];
+
+let cid = sessionStorage.getItem('dg_cid');
+if(!cid){ cid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('dg_cid', cid); }
+let state = null, clockOffset = 0, curRoom = null;
+let tool = 'pen', color = '#000000', size = 6;
+let drawing = false, last = null, buf = [], first = true, flushTimer = 0;
+let muted = false, ac = null, chain = Promise.resolve();
+
+$('nameInput').value = localStorage.getItem('dg_name') || '';
+
+function toast(t){ const d=$('toast'); d.textContent=t; d.classList.add('show'); clearTimeout(d._t); d._t=setTimeout(()=>d.classList.remove('show'),2600); }
+function beep(f,dur){ if(muted) return; try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); const o=ac.createOscillator(),g=ac.createGain(); o.frequency.value=f; o.connect(g); g.connect(ac.destination); g.gain.value=0.08; o.start(); o.stop(ac.currentTime+dur);}catch(e){} }
+function setHTML(el, html){ if(el._h !== html){ el._h = html; el.innerHTML = html; } }
+function show(id){ $('login').classList.toggle('hidden', id!=='login'); $('game').classList.toggle('hidden', id!=='game'); }
+function nameOf(c){ const p=(state.room.players||[]).find(x=>x.cid===c); return p?p.name:'?'; }
+
+/* ---------- 通信 ---------- */
+function post(type, data){
+  chain = chain.then(() => fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({cid,type},data||{}))}))
+    .then(r=>r.json()).then(j=>{ if(!j.ok && j.error) toast(j.error); return j; })
+    .catch(()=>{ toast('网络异常，正在重连…'); });
+  return chain;
+}
+function connect(){
+  const es = new EventSource('/api/events?cid=' + encodeURIComponent(cid));
+  es.onopen = () => { $('connTip').textContent = '已连接'; };
+  es.onerror = () => { $('connTip').textContent = '连接中断，正在重连…'; };
+  es.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if(m.type==='state'){ state=m; clockOffset=m.now-Date.now(); render(); }
+    else if(m.type==='chat') addChat(m);
+    else if(m.type==='canvas') applyOps(m.ops);
+    else if(m.type==='canvas_reset'){ resetCanvas(); applyOps(m.ops); }
+    else if(m.type==='notice') toast(m.text);
+    else if(m.type==='stickers'){ stickers=m.stickers||[]; if(!$('emojiPanel').classList.contains('hidden')) renderEmoji(); }
+  };
+}
+
+/* ---------- 画板 ---------- */
+function resetCanvas(){ ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,W,H); }
+function hex2rgb(h){ const n=parseInt(h.slice(1),16); return [n>>16&255,n>>8&255,n&255]; }
+function fillAt(x,y,h){
+  x=Math.round(x); y=Math.round(y);
+  if(x<0||y<0||x>=W||y>=H) return;
+  const img=ctx.getImageData(0,0,W,H), d=img.data, [r,g,b]=hex2rgb(h);
+  const i0=(y*W+x)*4, r0=d[i0], g0=d[i0+1], b0=d[i0+2], a0=d[i0+3];
+  if(r0===r&&g0===g&&b0===b&&a0===255) return;
+  const vis=new Uint8Array(W*H), st=[y*W+x]; vis[y*W+x]=1;
+  while(st.length){
+    const i=st.pop(), p=i*4; d[p]=r; d[p+1]=g; d[p+2]=b; d[p+3]=255;
+    const cx=i%W, cy=(i/W)|0;
+    if(cx>0) chk(i-1); if(cx<W-1) chk(i+1); if(cy>0) chk(i-W); if(cy<H-1) chk(i+W);
+  }
+  function chk(j){ if(vis[j]) return; const q=j*4; if(Math.abs(d[q]-r0)+Math.abs(d[q+1]-g0)+Math.abs(d[q+2]-b0)+Math.abs(d[q+3]-a0)<=60){ vis[j]=1; st.push(j); } }
+  ctx.putImageData(img,0,0);
+}
+function seg(pts,c,w){
+  ctx.strokeStyle=c; ctx.fillStyle=c; ctx.lineWidth=w; ctx.lineCap='round'; ctx.lineJoin='round';
+  if(pts.length===1){ ctx.beginPath(); ctx.arc(pts[0][0]*W,pts[0][1]*H,w/2,0,7); ctx.fill(); return; }
+  ctx.beginPath(); ctx.moveTo(pts[0][0]*W,pts[0][1]*H);
+  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0]*W,pts[i][1]*H);
+  ctx.stroke();
+}
+function applyOps(ops){
+  for(const op of ops){
+    if(op.t==='s') seg(op.p,op.c,op.w);
+    else if(op.t==='f') fillAt(op.x*W,op.y*H,op.c);
+    else if(op.t==='c') resetCanvas();
+  }
+}
+const canDraw = () => state && state.room && state.room.phase==='drawing' && state.room.drawer===cid;
+const ink = () => tool==='eraser' ? '#ffffff' : color;
+const lw = () => tool==='eraser' ? size*3 : size;
+function pos(e){ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)/r.width, (e.clientY-r.top)/r.height]; }
+function flush(){
+  if(!buf.length) return;
+  post('draw',{ops:[{t:'s',c:ink(),w:lw(),p:buf}], cont:!first});
+  buf=[]; first=false;
+}
+function flushLater(){ if(!flushTimer) flushTimer=setTimeout(()=>{flushTimer=0;flush();},40); }
+cv.addEventListener('pointerdown', e=>{
+  if(!canDraw()) return;
+  e.preventDefault(); try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+  const p=pos(e);
+  if(tool==='fill'){ const op={t:'f',c:color,x:p[0],y:p[1]}; applyOps([op]); post('draw',{ops:[op]}); return; }
+  drawing=true; last=p; buf=[p]; first=true; seg([p],ink(),lw()); flushLater();
+});
+cv.addEventListener('pointermove', e=>{
+  if(!drawing) return;
+  e.preventDefault();
+  const p=pos(e); buf.push(p); seg([last,p],ink(),lw()); last=p; flushLater();
+});
+function endStroke(){ if(!drawing) return; drawing=false; flush(); }
+cv.addEventListener('pointerup', endStroke);
+cv.addEventListener('pointercancel', endStroke);
+
+/* ---------- 工具栏 ---------- */
+$('swatches').innerHTML = COLORS.map(c=>`<button class="sw${c===color?' on':''}" data-c="${c}" style="background:${c}"></button>`).join('');
+$('sizes').innerHTML = SIZES.map(s=>`<span class="sz${s===size?' on':''}" data-s="${s}"><i style="width:${Math.min(s+2,22)}px;height:${Math.min(s+2,22)}px"></i></span>`).join('');
+$('swatches').onclick = e=>{ const b=e.target.closest('.sw'); if(!b) return; color=b.dataset.c; if(tool==='eraser') setTool('pen'); document.querySelectorAll('.sw').forEach(x=>x.classList.toggle('on',x===b)); };
+$('sizes').onclick = e=>{ const b=e.target.closest('.sz'); if(!b) return; size=+b.dataset.s; document.querySelectorAll('.sz').forEach(x=>x.classList.toggle('on',x===b)); };
+function setTool(t){ tool=t; document.querySelectorAll('.tool').forEach(x=>x.classList.toggle('on',x.dataset.tool===t)); }
+document.querySelectorAll('.tool').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+$('undoBtn').onclick = ()=>post('undo');
+$('clearBtn').onclick = ()=>{ if(!canDraw()) return; resetCanvas(); post('draw',{ops:[{t:'c'}]}); };
+$('skipBtn').onclick = ()=>{ if(confirm('放弃本回合？')) post('skip'); };
+
+/* ---------- 聊天 ---------- */
+function addChat(m){
+  const d=document.createElement('div');
+  d.className='msg '+m.kind+(m.cid===cid?' mine':'');
+  if(m.kind==='user') d.innerHTML='<b>'+esc(m.name)+'</b>'+esc(m.text);
+  else if(m.kind==='sticker') d.innerHTML='<b>'+esc(m.name)+'</b><img src="'+esc(m.url)+'" loading="lazy">';
+  else d.textContent=m.text;
+  $('chatLog').appendChild(d); $('chatLog').scrollTop=1e9;
+  if(m.kind==='correct') beep(880,0.18);
+}
+$('chatForm').onsubmit = e=>{
+  e.preventDefault();
+  const t=$('chatInput').value.trim(); if(!t) return;
+  $('chatInput').value=''; post('chat',{text:t});
+};
+
+/* ---------- 表情面板 ---------- */
+const EMOJIS = Array.from('😂🤣😅😊😁😉😍🥰😘😎🤔😏🙄😒😢😭😤😡🥺😳🤯🥳🤗🤭🤫😴🤤😷🤒🤕👍👎👏🙌🤝🙏💪👌🤞🫡🤙👀💯🔥✨🎉🎊❤💔💢💥💦💨⭐🌙🍀🍎🍔🍟🍕🍜🍰🍺🎁🎈🚀🚗🏠🐶🐱🐼🐸🍓');
+let stickers = [];
+function renderEmoji(){
+  let h = '<h5>表情包</h5><div>';
+  h += stickers.length ? stickers.map(s=>`<img class="stk" src="${esc(s.url)}" title="${esc(s.name)}" loading="lazy">`).join('') : '<div class="empty">表情包目录里还没有图片</div>';
+  h += '</div><h5>表情</h5><div>'+EMOJIS.map(e=>`<span class="em">${e}</span>`).join('')+'</div>';
+  $('emojiPanel').innerHTML = h;
+}
+$('emojiBtn').onclick = ()=>{
+  const p=$('emojiPanel'); p.classList.toggle('hidden');
+  if(p.classList.contains('hidden')) return;
+  renderEmoji();
+  fetch('/api/stickers').then(r=>r.json()).then(j=>{ stickers=j.stickers||[]; renderEmoji(); }).catch(()=>{});
+};
+$('emojiPanel').onclick = e=>{
+  if(e.target.classList.contains('em')){ const i=$('chatInput'); i.value+=e.target.textContent; i.focus(); }
+  else if(e.target.classList.contains('stk')){ post('sticker',{name:e.target.title}); $('emojiPanel').classList.add('hidden'); }
+};
+
+/* ---------- 渲染 ---------- */
+const PHASE = {waiting:'准备中', choosing:'选词中', drawing:'作画中', round_end:'结算', game_over:'已结束'};
+function render(){
+  if(!state) return;
+  if(state.lobby) CATS = state.lobby.categories;
+  if(!state.room){ if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; } show('login'); renderLobby(); return; }
+  curRoom=state.room.code; show('game'); renderGame();
+}
+function renderLobby(){
+  const L=state.lobby;
+  setHTML($('roomList'), L.rooms.length ? L.rooms.map(r=>`<div class="room"><b>${esc(r.name)}</b><span>#${r.code} · ${r.count} 人 · ${PHASE[r.phase]||''}</span><button data-code="${r.code}">加入</button></div>`).join('') : '<div class="room"><span>暂无公开房间，自己创建一个吧</span></div>');
+  $('connTip').textContent = `已连接 · 词库共 ${L.words} 词 / ${L.categories.length} 个分类`;
+}
+$('roomList').onclick = e=>{ const b=e.target.closest('button'); if(b) join(b.dataset.code); };
+function join(code){
+  const name=$('nameInput').value.trim();
+  if(!name){ toast('先填个昵称'); $('nameInput').focus(); return; }
+  localStorage.setItem('dg_name', name);
+  post('join',{name, room:code});
+}
+$('joinCodeBtn').onclick = ()=>{ const c=$('codeInput').value.trim(); if(c) join(c); else toast('输入 4 位房间号'); };
+$('createBtn').onclick = ()=>{
+  const name=$('nameInput').value.trim();
+  if(!name){ toast('先填个昵称'); $('nameInput').focus(); return; }
+  localStorage.setItem('dg_name', name);
+  post('create_room',{name:$('newRoomName').value.trim(), private:$('privateChk').checked});
+};
+$('leaveBtn').onclick = ()=>{ if(confirm('退出当前房间？')) post('leave'); };
+$('inviteBtn').onclick = ()=>{
+  const u=location.origin;
+  if(navigator.clipboard) navigator.clipboard.writeText(u).then(()=>toast('已复制：'+u),()=>toast('邀请地址：'+u));
+  else toast('邀请地址：'+u);
+};
+$('muteBtn').onclick = ()=>{ muted=!muted; $('muteBtn').textContent='声音:'+(muted?'关':'开'); };
+
+function renderGame(){
+  const r=state.room, me=cid, isHost=r.host===me, isDrawer=r.drawer===me;
+  const idle = r.phase==='waiting' || r.phase==='game_over';
+  $('roomInfo').textContent = `${r.name} #${r.code}`;
+  $('roundInfo').textContent = r.phase==='waiting' ? '准备中' : `第 ${r.round}/${r.rounds} 轮 · ${PHASE[r.phase]}`;
+  setHTML($('players'), r.players.map(p=>`<div class="pl${p.cid===me?' me':''}${p.drawer?' drawer':''}"><span>${esc(p.name)}</span>${p.cid===r.host?'<i class="tag">房主</i>':''}${p.drawer?'<i class="tag">作画</i>':''}${p.guessed?'<i class="tag ok">猜中</i>':''}${p.online?'':'<i class="tag off">离线</i>'}<b>${p.score}</b></div>`).join(''));
+
+  const opt=(v,t,cur)=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`;
+  const diffName=['全部','简单','普通','困难'];
+  if(idle && isHost){
+    setHTML($('settings'),
+      '<b>房间设置</b><label>每回合时间</label><select id="sTime">'+[40,60,80,100,120,180].map(v=>opt(v,v+' 秒',r.settings.round_time)).join('')+'</select>'+
+      '<label>轮数（每轮每人画一次）</label><select id="sRounds">'+[1,2,3,4,5,6,8,10].map(v=>opt(v,v+' 轮',r.settings.rounds)).join('')+'</select>'+
+      '<label>难度</label><select id="sDiff">'+[0,1,2,3].map(v=>opt(v,diffName[v],r.settings.difficulty)).join('')+'</select>'+
+      '<label>词库分类</label><select id="sCat">'+opt('全部','全部分类',r.settings.category)+CATS.map(c=>opt(c,c,r.settings.category)).join('')+'</select>'+
+      `<button id="startBtn"${r.players.length<2?' disabled':''}>${r.phase==='game_over'?'再来一局':'开始游戏'}</button>`+
+      (r.players.length<2?'<div style="margin-top:6px;color:#c92a2a">至少需要 2 名玩家</div>':''));
+  } else {
+    const s=r.settings;
+    setHTML($('settings'), `<b>房间设置</b><div>每回合 ${s.round_time} 秒 · ${s.rounds} 轮</div><div>难度：${diffName[s.difficulty]} · 分类：${esc(s.category)}</div>`+
+      (idle?`<button id="startBtn" disabled>${r.phase==='game_over'?'等待房主再来一局':'等待房主开始'}</button>`:''));
+  }
+
+  let word='', sub='', ov='';
+  if(r.phase==='waiting'){
+    word='等待开始'; sub=r.players.length<2?'至少需要 2 名玩家':'房主点击「开始游戏」';
+    ov='<h3>等待开始</h3><div>当前 '+r.players.length+' 人，至少需要 2 名玩家</div>'+(isHost?'<button data-act="start"'+(r.players.length<2?' disabled':'')+'>开始游戏</button>':'<div>等待房主开始游戏…</div>');
+  }
+  else if(r.phase==='choosing'){
+    word='？ ？ ？'; sub=isDrawer?'10 秒内选一个词，可点「换一批」换词':`${esc(nameOf(r.drawer))} 正在选词…`;
+    ov = isDrawer ? '<h3>选一个词开始画</h3>'+r.choices.map((w,i)=>`<button data-pick="${i}">${esc(w)}</button>`).join('')+'<button class="ghost" data-act="reroll">换一批</button>' : `<h3>${esc(nameOf(r.drawer))} 正在选词…</h3>`;
+  } else if(r.phase==='drawing'){
+    word = r.mask ? r.mask.split('').join(' ') : (r.word_len ? '□ '.repeat(r.word_len).trim() : '？ ？ ？');
+    sub = isDrawer ? '你来画！让别人猜' : `已猜对 ${r.guessed}/${r.guessers}`;
+    if(r.word_len) sub+=` · 答案 ${r.word_len} 个字`;
+    if(r.category) sub+=` · 分类：<b class="cat">${esc(r.category)}</b>`;
+  } else if(r.phase==='round_end'){ word=r.mask; sub='本回合答案'; ov=`<h3>本回合答案</h3><div class="ans">${esc(r.mask)}</div>`; }
+  else if(r.phase==='game_over'){
+    word='游戏结束'; sub='看排行榜';
+    ov='<h3>最终排名</h3><ol>'+r.players.map(p=>`<li>${esc(p.name)} — ${p.score} 分</li>`).join('')+'</ol>'+(isHost?'<button data-act="start">再来一局</button>':'<div>等待房主再来一局…</div>');
+  }
+  setHTML($('word'), esc(word)); setHTML($('wordSub'), sub);
+  setHTML($('overlay'), ov); $('overlay').classList.toggle('hidden', !ov);
+  $('tools').classList.toggle('hidden', !(isDrawer && r.phase==='drawing'));
+  $('chatInput').placeholder = (r.phase==='drawing' && !isDrawer && !r.players.find(p=>p.cid===me).guessed) ? '输入你猜的答案…' : '说点什么…';
+}
+$('overlay').onclick = e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.pick!==undefined) post('pick',{index:+b.dataset.pick}); else if(b.dataset.act==='start') post('start'); else if(b.dataset.act==='reroll') post('reroll'); };
+$('settings').onclick = e=>{ if(e.target.id==='startBtn') post('start'); };
+$('settings').onchange = e=>{
+  const id=e.target.id; if(!id) return;
+  const d={};
+  if(id==='sTime') d.round_time=+e.target.value;
+  else if(id==='sRounds') d.rounds=+e.target.value;
+  else if(id==='sDiff') d.difficulty=+e.target.value;
+  else if(id==='sCat') d.category=e.target.value;
+  post('settings',d);
+};
+
+function tick(){
+  const r=state&&state.room;
+  if(!r||!r.deadline){ $('timerText').textContent=''; $('timerBar').style.width='0'; return; }
+  const left=Math.max(0,(r.deadline-(Date.now()+clockOffset))/1000);
+  $('timerText').textContent=Math.ceil(left)+' 秒';
+  $('timerBar').style.width=(r.phase_dur?left/r.phase_dur*100:0)+'%';
+  $('timer').classList.toggle('warn', left<=10);
+}
+setInterval(tick,200);
+
+let CATS=[];
+resetCanvas();
+connect();
+</script>
+</body>
+</html>
