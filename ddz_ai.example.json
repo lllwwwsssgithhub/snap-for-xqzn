@@ -1,9 +1,9 @@
 {
-  "enabled": false,
+  "enabled": true,
   "url": "",
   "api_key": "",
-  "model": "",
-  "timeout_sec": 12.0,
+  "model": "opc-hub/deepseek-v4.1-flash-1214",
+  "timeout_sec": 13.0,
   "max_tokens": 200,
   "temperature": 0.2,
   "max_candidates": 40
