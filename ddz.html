@@ -85,8 +85,19 @@ h4{margin:0 0 8px}
 #hand .card .n{font-size:calc(var(--cw,52px) * 12 / 52)}
 #actions{grid-column:1/5;grid-row:4;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #actions button{min-width:84px}
-/* 聊天（复用你画我猜） */
-#chat{grid-column:4;grid-row:2/5;display:flex;flex-direction:column;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px;min-height:0;position:relative}
+/* 聊天（复用你画我猜）+ AI 策略思考 */
+#side{grid-column:4;grid-row:2/5;display:flex;flex-direction:column;gap:8px;min-height:0}
+#chat{flex:1 1 46%;display:flex;flex-direction:column;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px;min-height:0;position:relative}
+#ailog{flex:1 1 54%;display:flex;flex-direction:column;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px;min-height:0}
+.aiHead{font-weight:700;font-size:13px;color:#1f6b45;margin-bottom:4px}
+#aiLog{flex:1;overflow:auto;font-size:13px;min-height:0}
+.ai-empty{color:#868e96;font-size:12px;padding:4px 2px}
+.ai-item{padding:5px 7px;border-radius:8px;background:#fff;border:1px solid #e3e7ef;margin-bottom:5px;line-height:1.45;word-break:break-word}
+.ai-item.fb{background:#fff5f5;border-color:#ffc9c9}
+.ai-item .meta{color:#868e96;font-size:12px}
+.ai-item .act{font-weight:700;color:#1f6b45}
+.ai-item .why{color:#495057}
+.ai-item .note{color:#c92a2a;font-size:12px}
 #chatLog{flex:1;overflow:auto;font-size:14px;min-height:80px}
 .msg{padding:4px 6px;border-radius:6px;margin-bottom:3px;word-break:break-word}
 .msg.sys{color:#868e96;font-size:12px;text-align:center}
@@ -118,6 +129,16 @@ h4{margin:0 0 8px}
 #resultBox .plus{color:#1a7f37}
 #resultBox .minus{color:#c92a2a}
 #resultBox .btns{display:flex;gap:8px;justify-content:center;margin-top:12px}
+#resultBox .resTitle{font-weight:700;margin:10px 0 6px;font-size:15px}
+#resultBox .resHand{margin-bottom:8px}
+#resultBox .resWho{font-size:13px;color:#495057;margin-bottom:4px}
+#resultBox .resCards{display:flex;flex-wrap:wrap;gap:3px}
+#resultBox .resCards .card{width:34px;height:48px;border-radius:6px;box-shadow:0 1px 2px #0002}
+#resultBox .resCards .card .r{font-size:13px}
+#resultBox .resCards .card .s{font-size:11px}
+#resultBox .resCards .card .j{font-size:7px}
+#resultBox .resCards .card .n{font-size:9px}
+#resultBox .resCards .none{color:#868e96;font-size:13px}
 /* 牌 */
 .card{position:relative;width:52px;height:74px;border-radius:8px;background:#fff;border:1px solid #b9c0cc;box-shadow:0 1px 3px #0003;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:700;user-select:none;flex:0 0 auto;color:#212529}
 .card.red{color:#e03131}
@@ -134,7 +155,7 @@ h4{margin:0 0 8px}
   #table{grid-template-columns:168px minmax(0,1fr) 168px;max-width:none}
   #top{grid-column:1/4}
   #actions{grid-column:1/4}
-  #chat{grid-column:1/4;grid-row:5;max-height:240px}
+  #side{grid-column:1/4;grid-row:5;max-height:340px}
 }
 @media(max-width:700px){
   #table{grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto auto auto;height:auto;min-height:100vh}
@@ -144,7 +165,7 @@ h4{margin:0 0 8px}
   #center{grid-column:1/3;grid-row:3;min-height:120px}
   .seat.me{grid-column:1/3;grid-row:4}
   #actions{grid-column:1/3;grid-row:5}
-  #chat{grid-column:1/3;grid-row:6;max-height:220px}
+  #side{grid-column:1/3;grid-row:6;max-height:320px}
   .card{width:46px;height:66px}
   .card .r{font-size:17px}
   #centerCards .card{width:40px;height:56px}
@@ -163,10 +184,12 @@ h4{margin:0 0 8px}
   #hand .card .s{font-size:13px}
   #actions button{min-height:40px}
   #chat{padding:6px}
+  #ailog{padding:6px}
   #chatLog{font-size:13px}
+  #aiLog{font-size:12px}
 }
 @media (max-height:520px) and (min-width:701px) and (max-width:960px){
-  #chat{max-height:120px}
+  #side{max-height:150px}
 }
 </style>
 </head>
@@ -218,11 +241,17 @@ h4{margin:0 0 8px}
     <div id="hand"></div>
   </div>
   <div id="actions"></div>
-  <div id="chat">
-    <div id="chatLog"></div>
-    <div id="emojiPanel" class="hidden"></div>
-    <input type="file" id="stickerFile" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
-    <form id="chatForm"><button type="button" id="emojiBtn" class="ghost">表情</button><input id="chatInput" type="text" maxlength="100" autocomplete="off" placeholder="说点什么…"><button>发送</button></form>
+  <div id="side">
+    <div id="chat">
+      <div id="chatLog"></div>
+      <div id="emojiPanel" class="hidden"></div>
+      <input type="file" id="stickerFile" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+      <form id="chatForm"><button type="button" id="emojiBtn" class="ghost">表情</button><input id="chatInput" type="text" maxlength="100" autocomplete="off" placeholder="说点什么…"><button>发送</button></form>
+    </div>
+    <div id="ailog">
+      <div class="aiHead">AI 策略思考</div>
+      <div id="aiLog"><div class="ai-empty">大模型电脑决策时，这里会显示它的选择和理由</div></div>
+    </div>
   </div>
 </div>
 
@@ -282,12 +311,13 @@ function post(type, data){
 }
 function connect(){
   const es = new EventSource('/api/ddz/events?cid=' + encodeURIComponent(cid));
-  es.onopen = () => { $('connTip').textContent = '已连接'; $('chatLog').innerHTML = ''; };
+  es.onopen = () => { $('connTip').textContent = '已连接'; $('chatLog').innerHTML = ''; $('aiLog').innerHTML = ''; };
   es.onerror = () => { $('connTip').textContent = '连接中断，正在重连…'; };
   es.onmessage = e => {
     const m = JSON.parse(e.data);
     if(m.type==='ddz_state'){ state=m; clockOffset=m.now-Date.now(); render(); }
     else if(m.type==='chat') addChat(m);
+    else if(m.type==='ai_log') addAILog(m);
     else if(m.type==='stickers'){ stickers=m.stickers||[]; if(!$('emojiPanel').classList.contains('hidden')) renderEmoji(); }
   };
 }
@@ -300,6 +330,27 @@ function addChat(m){
   else if(m.kind==='sticker') d.innerHTML='<b>'+esc(m.name)+'</b><img src="'+esc(m.url)+'" loading="lazy">';
   else d.textContent=m.text;
   $('chatLog').appendChild(d); $('chatLog').scrollTop=1e9;
+}
+function addAILog(m){
+  const box=$('aiLog'), empty=box.querySelector('.ai-empty');
+  if(empty) empty.remove();
+  const d=document.createElement('div');
+  d.className='ai-item'+(m.fallback?' fb':'');
+  const time = new Date(m.ts||Date.now()).toLocaleTimeString('zh-CN',{hour12:false});
+  const phase = m.kind==='bid' ? '叫分' : '出牌';
+  let h = `<div class="meta">${m.round?'第'+m.round+'局 · ':''}${esc(m.name||'')} · ${phase} · ${time}</div>`;
+  if(m.proposed){
+    h += `<div class="act">模型提议：${esc(m.proposed)}</div>`;
+    if(m.reason) h += `<div class="why">理由：${esc(m.reason)}</div>`;
+    if(m.note) h += `<div class="note">${esc(m.note)}</div>`;
+    h += `<div class="act">最终决定：${esc(m.action||'')}</div>`;
+  }else{
+    h += `<div class="act">最终决定：${esc(m.action||'')}</div>`;
+    if(m.reason) h += `<div class="why">理由：${esc(m.reason)}</div>`;
+    if(m.note) h += `<div class="note">${esc(m.note)}</div>`;
+  }
+  d.innerHTML=h;
+  box.appendChild(d); box.scrollTop=1e9;
 }
 $('chatForm').onsubmit = e=>{
   e.preventDefault();
@@ -403,7 +454,7 @@ function seatHTML(s, r, idx){
 
 function render(){
   if(!state) return;
-  if(!state.room){ if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; $('emojiPanel').classList.add('hidden'); } sel.clear(); show('lobby'); renderLobby(); $('result').classList.add('hidden'); return; }
+  if(!state.room){ if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; $('aiLog').innerHTML='<div class="ai-empty">大模型电脑决策时，这里会显示它的选择和理由</div>'; $('emojiPanel').classList.add('hidden'); } sel.clear(); show('lobby'); renderLobby(); $('result').classList.add('hidden'); return; }
   curRoom = state.room.code;
   show('table');
   const r = state.room, me = r.you_seat;
@@ -482,10 +533,18 @@ function renderResult(r, me){
     return `<tr><td>${esc(s.name||'空座位')}${i===land?'（地主）':''}${rm}</td><td class="${d>=0?'plus':'minus'}">${d>=0?'+':''}${d}</td><td>${s.score}</td></tr>`;
   }).join('');
   const spring = res.spring==='spring' ? '春天 ×2' : (res.spring==='antispring' ? '反春 ×2' : '无春天');
+  const hands = r.hands || [];
+  const handsHTML = hands.map((h,i)=>{
+    const s = r.seats[i] || {};
+    const who = (s.name || ('座位'+i)) + (i===land ? '（地主）' : '（农民）');
+    const body = h.length ? cardsHTML(h) : '<span class="none">已出完</span>';
+    return `<div class="resHand"><div class="resWho">${esc(who)} · 剩 ${h.length} 张</div><div class="resCards">${body}</div></div>`;
+  }).join('');
   setHTML($('resultBox'),
     `<h3 class="${iWin?'win':'lose'}">${iWin?'你赢了':'你输了'} · ${res.winner==='landlord'?'地主胜':'农民胜'}</h3>`+
     `<div>底分 ${res.base} · 炸弹 ${res.bombs} 个（×${Math.pow(2,res.bombs)}）· ${spring} · 每份 ${res.unit} 分</div>`+
     `<table>${rows}</table>`+
+    (handsHTML ? `<div class="resTitle">剩余手牌</div>${handsHTML}` : '')+
     `<div class="btns"><button data-act="again"${r.seats[me]&&r.seats[me].again?' disabled':''}>${r.seats[me]&&r.seats[me].again?'已准备':'再来一局'}</button>${r.seats.some(s=>s.empty)?'<button class="ghost" data-act="addbot">添加电脑</button>':''}${autoBtnHTML(r, me)}<button class="ghost" data-act="leave">离开</button></div>`);
   box.classList.remove('hidden');
 }

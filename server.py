@@ -822,6 +822,7 @@ class DRoom:
         self.ai_token = 0       # 每次设置倒计时自增，用来丢弃过期的 AI 结果
         self.ai_pending = None  # 正在等待的 AI 决策
         self.chat_log = []
+        self.ai_log = []        # 大模型决策记录（含理由/否决/回退）
 
 
 def ddz_send(p, msg):
@@ -886,6 +887,7 @@ def ddz_state_for(p):
         "last": ({"seat": g.last["seat"], "cards": list(g.last["cards"]),
                   "kind": g.last["hand"]["type"]} if g is not None and g.last else None),
         "result": g.result if g is not None else None,
+        "hands": ([list(h) for h in g.hands] if g is not None and room.phase == "over" else None),
         "start_in": max(0, int((room.start_at - time.time()) * 1000)) if room.start_at else 0,
     }
     return s
@@ -945,9 +947,9 @@ def ddz_ai_start(room, seat, g):
 
 def ddz_ai_worker(room, token, seat, kind, snap, options, cfg):
     """后台线程：请求模型；返回后校验局面未变化再执行，失败回退到规则策略。"""
-    idx, err_text = None, None
+    idx, err_text, reason = None, None, ""
     try:
-        idx, err_text, _raw = ddz_ai.choose(cfg, snap, kind, options)
+        idx, err_text, _raw, reason = ddz_ai.choose(cfg, snap, kind, options)
     except Exception as e:
         idx, err_text = None, str(e)
     with LOCK:
@@ -963,14 +965,16 @@ def ddz_ai_worker(room, token, seat, kind, snap, options, cfg):
             return
         if not ddz_ai.is_ready():
             idx, err_text = None, "AI 已关闭"
-        if idx is not None and 0 <= idx < len(options) and kind == "play":
+        proposed = None
+        if cfg.get("rule_veto", False) and idx is not None and 0 <= idx < len(options) and kind == "play":
             opt = options[idx]
             why = None if opt.get("pass") else ddz.veto(
                 g.hands[seat], opt.get("cards") or [], g.strategy_ctx(seat))
             if why:                     # 模型选了规则明确禁止的一手：直接回退规则
+                proposed = ddz_ai.describe_option(kind, opt)
                 idx, err_text = None, "策略否决：%s" % why
         room.ai_pending = None
-        ok, action_err = False, None
+        ok, action_err, action_text = False, None, ""
         if idx is not None and 0 <= idx < len(options):
             opt = options[idx]
             if kind == "bid" and g.phase == "bidding" and "score" in opt:
@@ -986,6 +990,7 @@ def ddz_ai_worker(room, token, seat, kind, snap, options, cfg):
                 err_text = action_err
             else:
                 ok = True
+                action_text = ddz_ai.describe_option(kind, opt)
         if not ok:
             if (room.game is g and g.turn == seat
                     and room.phase in ("bidding", "playing") and room.ai_token == token):
@@ -993,8 +998,20 @@ def ddz_ai_worker(room, token, seat, kind, snap, options, cfg):
                 print("[DDZ AI] 回退规则 room=%s seat=%d reason=%s"
                       % (room.code, seat, str(err_text or "未知")[:160]), flush=True)
                 ddz_auto(room)
+                action_text = ddz_ai.describe_last(st.last)
         else:
             print("[DDZ AI] room=%s seat=%d %s=%d" % (room.code, seat, kind, idx), flush=True)
+        if action_text:
+            note = ""
+            if not ok:
+                note = str(err_text or "模型失败")
+            ddz_bcast_ai(room, {
+                "type": "ai_log", "ts": int(time.time() * 1000), "round": room.round,
+                "seat": seat, "name": st.name, "kind": kind,
+                "action": action_text, "reason": reason,
+                "proposed": proposed or "",
+                "fallback": not ok, "note": note,
+            })
         ddz_push()
 
 
@@ -1076,6 +1093,8 @@ def ddz_join(p, code):
     p.room = room
     p.seat = i
     for m in room.chat_log:
+        ddz_send(p, m)
+    for m in room.ai_log:
         ddz_send(p, m)
     ddz_ready(room)
     return None
@@ -1301,6 +1320,18 @@ def ddz_act_pass(p, d=None):
 def ddz_bcast_chat(room, m):
     room.chat_log.append(m)
     del room.chat_log[:-60]
+    for st in room.seats:
+        if st is None or st.bot:
+            continue
+        pl = ddz_players.get(st.cid)
+        if pl is not None:
+            ddz_send(pl, m)
+
+
+def ddz_bcast_ai(room, m):
+    """广播一条 AI 决策记录给房间里的真人玩家。"""
+    room.ai_log.append(m)
+    del room.ai_log[:-40]
     for st in room.seats:
         if st is None or st.bot:
             continue
@@ -1683,6 +1714,8 @@ class Handler(BaseHTTPRequestHandler):
             ddz_send(p, ddz_state_for(p))
             if p.room is not None:
                 for m in p.room.chat_log:
+                    ddz_send(p, m)
+                for m in p.room.ai_log:
                     ddz_send(p, m)
             ddz_push()
         self._stream(p, q, tok, 3)

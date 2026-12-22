@@ -217,15 +217,18 @@ def compact_moves(hand, moves, limit):
 
 
 def play_options(game, seat, cfg=None):
-    """候选动作：先按策略规则剔除自伤的一手，再按评分从优到劣排序后压缩。"""
+    """候选动作：按策略规则评分从优到劣排序后压缩；rule_veto 开启时才用 veto 过滤。"""
     cfg = cfg or load_config()
     hand = game.hands[seat]
     ctx = game.strategy_ctx(seat)
     moves = game.moves(seat)
     score_of = {tuple(m): ddz.evaluate(hand, m, ctx) for m in moves}
-    kept = [m for m in moves if ddz.veto(hand, m, ctx) is None]
-    if not kept:                    # 全被否决就退回合法全集，避免没有候选
-        kept = moves
+    if cfg.get("rule_veto", False):
+        kept = [m for m in moves if ddz.veto(hand, m, ctx) is None]
+        if not kept:                # 全被否决就退回合法全集，避免没有候选
+            kept = moves
+    else:
+        kept = list(moves)          # 禁用规则否决：所有合法牌型都交给大模型选
     kept.sort(key=lambda m: score_of[tuple(m)])
     kept = compact_moves(hand, kept, int(cfg.get("max_candidates") or 40))
     opts = [{"cards": list(m), "score": score_of[tuple(m)]} for m in kept]
@@ -278,12 +281,30 @@ def describe_option(kind, opt):
     return text
 
 
+def describe_last(last):
+    """把座位最近一次动作（st.last）转成文字，用于 AI 思考记录。"""
+    if not isinstance(last, dict):
+        return ""
+    t = last.get("type")
+    if t == "bid":
+        s = last.get("score", 0)
+        return "叫 %d 分" % s if s else "不叫"
+    if t == "pass":
+        return "不出（过牌）"
+    if t == "play":
+        cards = last.get("cards") or []
+        h = ddz.classify(cards)
+        kind_cn = TYPE_CN.get(h["type"], h["type"]) if h else "未知"
+        return "出牌：%s（%s）" % (_cards_text(cards), kind_cn)
+    return ""
+
+
 SYSTEM_PROMPT = (
     "你是一位斗地主高手，正在参加标准三人斗地主。请根据公开信息和自己的手牌做决策，目标是帮助自己一方获胜。"
     "叫分时综合考虑大小王、2、炸弹、A 的数量；出牌时农民要配合队友，地主注意控牌；"
     "除非必要不要拆散炸弹或大牌，能一次出完就出完。"
     "你只能从候选动作里选择一个编号，不能编造候选以外的牌或操作。"
-    "只输出一个 JSON 对象，例如 {\"choice\": 0}，不要输出解释。"
+    "只输出一个 JSON 对象，格式：{\"choice\": 编号, \"reason\": \"用一句不超过 40 字的中文说明这手的目的和考虑\"}，不要输出 JSON 以外的内容。"
 )
 
 
@@ -306,6 +327,10 @@ def build_messages(snap, kind, options):
         who = names[landlord] if landlord is not None and landlord < len(names) else "?"
         lines.append("当前是出牌阶段，地主是座位 %s（%s），底牌：%s。" % (
             landlord, who, _cards_text(snap["bottom"]) if snap["bottom"] else "无"))
+        if landlord is not None and landlord != seat:
+            mate = [s for s in range(3) if s not in (seat, landlord)][0]
+            mate_name = names[mate] if mate < len(names) else ("座位%d" % mate)
+            lines.append("你的队友是座位 %d（%s）。队友出的牌一般不要压，除非你能直接出完或地主快走完。" % (mate, mate_name))
         lines.append("底分 %d，已出现炸弹 %d 个。" % (snap["base"], snap["bombs"]))
     counts = []
     for i, n in enumerate(snap["counts"]):
@@ -327,7 +352,7 @@ def build_messages(snap, kind, options):
     for i, opt in enumerate(options):
         lines.append("%d. %s" % (i, describe_option(kind, opt)))
     lines.append("")
-    lines.append("请只输出 JSON：{\"choice\": 编号}")
+    lines.append("请只输出 JSON：{\"choice\": 编号, \"reason\": \"不超过 40 字的简短理由\"}")
     return [{"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": "\n".join(lines)}]
 
@@ -338,7 +363,7 @@ def call_api(cfg, messages):
         "model": cfg["model"],
         "messages": messages,
         "temperature": cfg.get("temperature", 0.2),
-        "max_tokens": cfg.get("max_tokens", 200),
+        "max_tokens": max(1024, int(cfg.get("max_tokens") or 200)),
         "stream": False,
     }
     req = urllib.request.Request(
@@ -382,21 +407,31 @@ def call_api(cfg, messages):
         content = "".join(str(p.get("text", "")) if isinstance(p, dict) else str(p) for p in content)
     if not content:
         content = c0.get("text")
-    if not content:
-        raise RuntimeError("接口返回内容为空")
-    return str(content)
+    reasoning = msg.get("reasoning_content") or msg.get("reasoning") or ""
+    if isinstance(reasoning, list):
+        reasoning = "".join(str(p.get("text", "")) if isinstance(p, dict) else str(p) for p in reasoning)
+    reasoning = str(reasoning or "").strip()
+    if not content and not reasoning:
+        raise RuntimeError("接口未返回输出")
+    return str(content or ""), reasoning
 
 
 def parse_choice(text, count):
-    """从模型回复中提取候选编号，失败返回 (None, 错误说明)。"""
+    """从模型回复中提取候选编号和理由，失败返回 (None, reason, 错误说明)。"""
     t = str(text or "").strip()
     if not t:
-        return None, "模型返回为空"
+        return None, "", "模型返回为空"
     t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t, flags=re.I).strip()
     picked = None
+    reason = ""
     try:
         obj = json.loads(t)
         if isinstance(obj, dict):
+            for k in ("reason", "why", "explanation", "think", "thinking", "strategy", "analysis"):
+                v = obj.get(k)
+                if isinstance(v, str) and v.strip():
+                    reason = re.sub(r"\s+", " ", v.strip())[:80]
+                    break
             for k in ("choice", "action", "index", "option", "answer"):
                 v = obj.get(k)
                 if isinstance(v, int) and not isinstance(v, bool):
@@ -420,20 +455,33 @@ def parse_choice(text, count):
         m = re.search(r'["\'](?:choice|action|index|option|answer)["\']\s*[:=：]\s*(-?\d+)', t, re.I)
         if m:
             picked = int(m.group(1))
+    if not reason:
+        mr = re.search(r'"(?:reason|why|explanation)"\s*:\s*"([^"]{1,160})', t)
+        if mr:
+            reason = re.sub(r"\s+", " ", mr.group(1).strip())[:80]
     if picked is None:
         nums = re.findall(r"-?\d+", t)
         if nums:
             picked = int(nums[0])
     if picked is None:
-        return None, "无法解析模型返回：%s" % t[:80]
+        return None, reason, "无法解析模型返回：%s" % t[:80]
     if not (0 <= picked < count):
-        return None, "模型选择越界：%d（共 %d 个候选）" % (picked, count)
-    return picked, None
+        return None, reason, "模型选择越界：%d（共 %d 个候选）" % (picked, count)
+    return picked, reason, None
 
 
 def choose(cfg, snap, kind, options):
-    """返回 (index|None, error|None, raw_content)；网络异常由调用方捕获。"""
-    raw = call_api(cfg, build_messages(snap, kind, options))
-    idx, err = parse_choice(raw, len(options))
-    return idx, err, raw
+    """返回 (index|None, error|None, raw_content, reason)；网络异常由调用方捕获。"""
+    raw, reasoning = call_api(cfg, build_messages(snap, kind, options))
+    idx, reason, err = parse_choice(raw, len(options))
+    if idx is None and not raw and reasoning:
+        # 推理型模型把 token 都花在思考里、正文为空：尝试从思考内容里提取选择
+        m = re.findall(r'(?:choice|选择|编号|答案)[^\d]{0,12}(\d+)', reasoning, re.I)
+        if m:
+            cand = int(m[-1])
+            if 0 <= cand < len(options):
+                idx, err = cand, None
+    if not reason and reasoning:
+        reason = re.sub(r"\s+", " ", reasoning)[-80:]
+    return idx, err, raw, reason
 
