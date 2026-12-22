@@ -161,6 +161,24 @@ def _kicker_ways(cnt, exclude, k):
     return out
 
 
+def _breaks_bomb(bomb_ranks, has_rocket, cards):
+    """这手牌是否拆了炸弹或拆了双王（整炸不算拆）。"""
+    used = Counter(rank_of(c) for c in cards)
+    for r, m in used.items():
+        if r in bomb_ranks and m < 4:
+            return True
+    if has_rocket and (16 in used) != (17 in used):
+        return True
+    return False
+
+
+def splits_bomb(hand, cards):
+    """按手牌判断：出这手牌会不会拆散炸弹/王炸。"""
+    cnt = Counter(rank_of(c) for c in hand)
+    return _breaks_bomb({r for r, v in cnt.items() if v == 4},
+                        16 in cnt and 17 in cnt, cards)
+
+
 def find_moves(hand, last=None):
     """列出能出的所有牌。
 
@@ -255,22 +273,138 @@ def find_moves(hand, last=None):
     bomb_ranks = {r for r in cnt if cnt[r] == 4}
     has_rocket = 16 in cnt and 17 in cnt
 
-    def breaks_bomb(ids):
-        used = Counter(rank_of(c) for c in ids)
-        for r, m in used.items():
-            if r in bomb_ranks and m < 4:
-                return True
-        if has_rocket and (16 in used) != (17 in used):
-            return True
-        return False
-
     def key(item):
         ids, h = item
-        return (1 if breaks_bomb(ids) else 0,
+        return (1 if _breaks_bomb(bomb_ranks, has_rocket, ids) else 0,
                 1 if h["type"] in ("bomb", "rocket") else 0,
                 h["main"], h["len"], ids)
 
     return [list(ids) for ids, _ in sorted(found.items(), key=key)]
+
+
+# ---------------------------------------------------------------- 策略评估
+_CONTROL_COST = {14: 1.0, 15: 7.0, 16: 10.0, 17: 12.0}   # A / 2 / 小王 / 大王
+
+
+def _longest_run(cnt, need, size):
+    """最长的「每个牌点恰好 need 张」连续区间（最高到 A）；不足 size 返回 None。"""
+    ranks = sorted(r for r in cnt if r <= MAX_SEQ_RANK and cnt[r] == need)
+    best = None
+    i = 0
+    while i < len(ranks):
+        j = i
+        while j + 1 < len(ranks) and ranks[j + 1] == ranks[j] + 1:
+            j += 1
+        run = ranks[i:j + 1]
+        if len(run) >= size and (best is None or len(run) > len(best)):
+            best = run
+        i = j + 1
+    return best
+
+
+def min_plays(hand):
+    """估算打完这副牌最少还要几手（贪心近似），用来衡量出牌后的手牌形状。"""
+    cnt = Counter(rank_of(c) for c in hand)
+    plays = 0
+    if cnt.get(16) and cnt.get(17):
+        plays += 1
+        cnt[16] -= 1
+        cnt[17] -= 1
+    for r in [r for r in cnt if cnt[r] == 4]:
+        plays += 1
+        cnt[r] = 0
+    cnt = {r: v for r, v in cnt.items() if v > 0}
+
+    def take(need, size):
+        nonlocal plays
+        while True:
+            run = _longest_run(cnt, need, size)
+            if not run:
+                return
+            plays += 1
+            for r in run:
+                cnt[r] -= need
+                if cnt[r] == 0:
+                    del cnt[r]
+
+    take(3, 2)                      # 飞机
+    take(2, 3)                      # 连对
+    take(1, 5)                      # 顺子
+
+    singles = sum(1 for v in cnt.values() if v == 1)
+    pairs = sum(1 for v in cnt.values() if v == 2)
+    triples = sum(1 for v in cnt.values() if v >= 3)
+    wing_pair = min(triples, pairs)                                  # 三带一对
+    wing_single = min(triples - wing_pair, singles)                  # 三带一
+    return plays + triples + (pairs - wing_pair) + (singles - wing_single)
+
+
+def evaluate(hand, cards, ctx=None):
+    """给一手牌打分，分数越小越优先。
+
+    只看自己这侧：出完后的剩余手数、消耗的控制牌、是否拆炸弹/王炸；
+    一次出完直接返回最低分。ctx 由 Game.strategy_ctx() 给出。
+    """
+    ctx = ctx or {}
+    used = set(cards)
+    left = [c for c in hand if c not in used]
+    if not left:
+        return -1000.0
+    h = classify(cards)
+    if h is None:
+        return 1e9
+    urgent = bool(ctx.get("urgent"))
+    pressure = bool(ctx.get("pressure"))
+    score = 10.0 * min_plays(left)
+    score += sum(_CONTROL_COST.get(rank_of(c), 0.0) for c in cards)
+    if h["type"] in ("bomb", "rocket"):
+        score += 8.0 if pressure else 40.0
+    if h["type"] in ("four_two_single", "four_two_pair"):
+        # 拿炸弹当四带二用，等于白丢一个炸
+        score += 4.0 if pressure else 28.0
+    if splits_bomb(hand, cards):
+        score += 4.0 if urgent else 25.0
+    if ctx.get("danger_single") and h["type"] == "single":
+        score += 12.0                       # 对手只剩 1 张还送单张
+    score -= 0.05 * len(cards)              # 同代价时偏好一次多出
+    return score
+
+
+def veto(hand, cards, ctx=None):
+    """明显自伤的一手：返回原因字符串；可以出则返回 None。"""
+    ctx = ctx or {}
+    if classify(cards) is None:
+        return "不是合法牌型"
+    used = set(cards)
+    finish = all(c in used for c in hand)   # 这一手能直接走完
+    if ctx.get("partner_led") and not finish:
+        return "不压队友的牌"
+    if splits_bomb(hand, cards) and not finish and not ctx.get("urgent"):
+        return "不为小利拆炸弹"
+    return None
+
+
+def should_pass(hand, cards, ctx=None):
+    """有牌能压，但这手牌代价过高时，选择「要不起」而不是硬压。"""
+    ctx = ctx or {}
+    if ctx.get("pressure"):                 # 对手快走完了：必须抢
+        return False
+    used = set(cards)
+    if all(c in used for c in hand):        # 能一把走完就先走完
+        return False
+    h = classify(cards)
+    if h is None:
+        return True
+    if h["type"] in ("bomb", "rocket", "four_two_single", "four_two_pair"):
+        return True                         # 只有炸能压，先留着
+    if splits_bomb(hand, cards):
+        return True                         # 拆炸换牌权不划算
+    if max(_CONTROL_COST.get(rank_of(c), 0.0) for c in cards) < 7:
+        return False                        # 没动用 2 / 王
+    target = ctx.get("last")
+    if target is not None and target["main"] > 13:
+        return False                        # 对手出的是 A/2/王级别，压得值
+    return min_plays([c for c in hand if c not in used]) >= 2
 
 
 # ---------------------------------------------------------------- 一局游戏
@@ -355,6 +489,46 @@ class Game:
     def moves(self, seat):
         return find_moves(self.hands[seat], self.target(seat))
 
+    def strategy_ctx(self, seat):
+        """规则 AI 评估用的局面信息（只含公开信息，不暴露别家手牌）。"""
+        counts = [len(h) for h in self.hands]
+        last_seat = self.last["seat"] if self.last else None
+        landlord = self.landlord
+        if landlord is None:
+            foes, partner_led = [], False
+        elif seat == landlord:
+            foes, partner_led = [s for s in range(3) if s != seat], False
+        else:
+            foes = [landlord]
+            partner_led = (last_seat is not None and last_seat != seat
+                           and last_seat != landlord)
+        min_foe = min((counts[s] for s in foes), default=99)
+        return {
+            "seat": seat, "landlord": landlord, "counts": counts,
+            "last_seat": last_seat, "last": self.last["hand"] if self.last else None,
+            "partner_led": partner_led, "min_foe": min_foe,
+            "urgent": min_foe <= 2,             # 可以拆炸弹/不惜代价
+            "pressure": min_foe <= 4,           # 该用炸、不该主动让牌
+            "danger_single": min_foe <= 1,      # 对手只剩 1 张：别送单张
+        }
+
+    def choose_move(self, seat):
+        """规则 AI：在通过策略否决的出牌里选代价最小的一手；该过牌时返回 None。"""
+        moves = self.moves(seat)
+        if not moves:
+            return None
+        hand = self.hands[seat]
+        ctx = self.strategy_ctx(seat)
+        keep = [mv for mv in moves if veto(hand, mv, ctx) is None]
+        if not keep:
+            if self.target(seat) is not None:
+                return None             # 全被否决（例如队友出的牌）：直接过
+            keep = moves
+        best = min(keep, key=lambda mv: evaluate(hand, mv, ctx))
+        if self.target(seat) is not None and should_pass(hand, best, ctx):
+            return None                 # 有牌但代价过高：要不起
+        return best
+
     def play(self, seat, cards):
         if self.phase != "playing":
             return "现在不是出牌阶段"
@@ -408,12 +582,12 @@ class Game:
         return None
 
     def auto_move(self, seat):
-        """托管/超时用的动作：叫分阶段不叫，出牌阶段出提示里的最小一手。"""
+        """托管/超时用的动作：叫分阶段不叫，出牌阶段按 evaluate 选最优的一手。"""
         if self.phase == "bidding":
             return ("bid", 0)
-        moves = self.moves(seat)
-        if moves:
-            return ("play", moves[0])
+        mv = self.choose_move(seat)
+        if mv is not None:
+            return ("play", mv)
         return ("pass", None)
 
     def bot_bid(self, seat):
@@ -425,7 +599,7 @@ class Game:
         return want if want > self.highest else 0
 
     def bot_move(self, seat):
-        """电脑玩家的动作：按手牌强度叫分，出牌沿用提示里最小的一手。"""
+        """电脑玩家的动作：按手牌强度叫分，出牌按 evaluate 选最优的一手。"""
         if self.phase == "bidding":
             return ("bid", self.bot_bid(seat))
         return self.auto_move(seat)

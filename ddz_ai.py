@@ -176,19 +176,15 @@ def bid_options(game):
 
 
 def compact_moves(hand, moves, limit):
-    """候选太多时压缩：保留炸弹/王炸、能一次出完的牌，以及每种牌型的最小和最大代表。"""
+    """候选太多时压缩：保留炸弹/王炸、能一次出完的牌，以及每种牌型的最小和最大代表。
+
+    输入按评分从优到劣排列，输出严格保持该顺序（只做子集筛选）。
+    """
     if len(moves) <= limit:
         return list(moves)
     limit = max(4, limit)
     groups = {}
-    keep_order = []
-    seen = set()
-
-    def add(mv):
-        k = tuple(mv)
-        if k not in seen:
-            seen.add(k)
-            keep_order.append(mv)
+    wanted = set()
 
     finish = 0
     for mv in moves:
@@ -196,35 +192,43 @@ def compact_moves(hand, moves, limit):
         if h is None:
             continue
         if h["type"] in ("bomb", "rocket"):
-            add(mv)
+            wanted.add(tuple(mv))
         elif len(mv) == len(hand) and finish < 3:
-            add(mv)
+            wanted.add(tuple(mv))
             finish += 1
         else:
             groups.setdefault((h["type"], h["len"]), []).append(mv)
     for lst in groups.values():
         chosen = lst if len(lst) <= 3 else lst[:2] + lst[-1:]
-        for mv in chosen:
-            add(mv)
-    keep = keep_order[:limit]
-    keep_set = {tuple(m) for m in keep}
-    result = [m for m in moves if tuple(m) in keep_set]
-    if len(result) < limit:
-        for m in moves:
-            if tuple(m) in keep_set:
-                continue
-            result.append(m)
-            keep_set.add(tuple(m))
-            if len(result) >= limit:
-                break
-    return result
+        wanted.update(tuple(mv) for mv in chosen)
+
+    index = {tuple(m): i for i, m in enumerate(moves)}
+    picks = sorted(index[k] for k in wanted if k in index)[:limit]
+    if len(picks) < limit:                       # 代表不够就按顺序补齐
+        taken = set(picks)
+        for i in range(len(moves)):
+            if i not in taken:
+                picks.append(i)
+                taken.add(i)
+                if len(picks) >= limit:
+                    break
+        picks.sort()
+    return [moves[i] for i in picks]
 
 
 def play_options(game, seat, cfg=None):
+    """候选动作：先按策略规则剔除自伤的一手，再按评分从优到劣排序后压缩。"""
     cfg = cfg or load_config()
+    hand = game.hands[seat]
+    ctx = game.strategy_ctx(seat)
     moves = game.moves(seat)
-    moves = compact_moves(game.hands[seat], moves, int(cfg.get("max_candidates") or 40))
-    opts = [{"cards": list(m)} for m in moves]
+    score_of = {tuple(m): ddz.evaluate(hand, m, ctx) for m in moves}
+    kept = [m for m in moves if ddz.veto(hand, m, ctx) is None]
+    if not kept:                    # 全被否决就退回合法全集，避免没有候选
+        kept = moves
+    kept.sort(key=lambda m: score_of[tuple(m)])
+    kept = compact_moves(hand, kept, int(cfg.get("max_candidates") or 40))
+    opts = [{"cards": list(m), "score": score_of[tuple(m)]} for m in kept]
     if game.target(seat) is not None:
         opts.append({"pass": True})
     return opts
@@ -267,7 +271,11 @@ def describe_option(kind, opt):
     cards = opt.get("cards", [])
     h = ddz.classify(cards)
     kind_cn = TYPE_CN.get(h["type"], h["type"]) if h else "未知"
-    return "出牌：%s（%s）" % (_cards_text(cards), kind_cn)
+    text = "出牌：%s（%s）" % (_cards_text(cards), kind_cn)
+    score = opt.get("score")
+    if score is not None:
+        text += "｜评分 %d" % int(round(score))
+    return text
 
 
 SYSTEM_PROMPT = (
@@ -315,6 +323,7 @@ def build_messages(snap, kind, options):
     lines.append("你的手牌（%d 张）：%s" % (len(snap["hand"]), _cards_text(snap["hand"])))
     lines.append("")
     lines.append("【候选动作】（只能从中选一个编号）")
+    lines.append("候选按规则评分从优到劣排列，评分越低越优（综合剩余手数、大牌消耗、拆牌代价）。")
     for i, opt in enumerate(options):
         lines.append("%d. %s" % (i, describe_option(kind, opt)))
     lines.append("")

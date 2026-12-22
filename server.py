@@ -919,6 +919,12 @@ def ddz_ai_worker(room, token, seat, kind, snap, options, cfg):
             return
         if not ddz_ai.is_ready():
             idx, err_text = None, "AI 已关闭"
+        if idx is not None and 0 <= idx < len(options) and kind == "play":
+            opt = options[idx]
+            why = None if opt.get("pass") else ddz.veto(
+                g.hands[seat], opt.get("cards") or [], g.strategy_ctx(seat))
+            if why:                     # 模型选了规则明确禁止的一手：直接回退规则
+                idx, err_text = None, "策略否决：%s" % why
         room.ai_pending = None
         ok, action_err = False, None
         if idx is not None and 0 <= idx < len(options):
@@ -1082,7 +1088,7 @@ def ddz_do_pass(room, seat):
 
 
 def ddz_auto(room):
-    """轮到电脑/托管座位或超时：电脑按牌力叫分，其余沿用最小提示动作。"""
+    """轮到电脑/托管座位或超时：电脑按牌力叫分，出牌按规则评估选最优的一手。"""
     g = room.game
     if g is None or room.phase not in ("bidding", "playing"):
         return
