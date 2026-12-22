@@ -13,13 +13,21 @@ BRANCH="main"
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*" >>"$LOG"; }
 
+# cron 里没有终端：禁止 git 交互式索要凭据，并给网络操作加超时，避免卡死占用锁
+export GIT_TERMINAL_PROMPT=0
+export GIT_ASKPASS=/bin/true
+export LC_ALL=C.UTF-8
+
 exec 9>"$LOCK"
 flock -n 9 || exit 0
 
 cd "$REPO" 2>/dev/null || { log "仓库目录不存在：$REPO"; exit 1; }
 
-if ! git fetch --quiet origin "$BRANCH" 2>>"$LOG"; then
-  log "git fetch 失败，跳过本次"
+# 网络不稳时不要死等：连续 20 秒速度低于 1KB/s 就断开，整体最多 45 秒
+GIT_NET=(-c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20)
+
+if ! timeout 45 git "${GIT_NET[@]}" fetch --quiet origin "$BRANCH" 2>>"$LOG"; then
+  log "git fetch 失败或超时，跳过本次"
   exit 0
 fi
 
