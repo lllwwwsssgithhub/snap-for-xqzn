@@ -6,10 +6,12 @@
 <title>斗地主 · 局域网版</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#1f6b45;color:#fff;-webkit-tap-highlight-color:transparent}
+html{background:#fff}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;color:#212529;-webkit-tap-highlight-color:transparent}
 .hidden{display:none!important}
 button{cursor:pointer;border:0;border-radius:10px;padding:0 16px;min-height:44px;font-size:16px;background:#4f7cff;color:#fff}
-button.ghost{background:#ffffff26;color:#fff}
+button.ghost{background:#e9edf5;color:#212529;border:1px solid #c6cddb}
+button.ghost:disabled{opacity:.5;border-color:#d8dde8}
 button.warn{background:#f08c00}
 button:disabled{opacity:.4;cursor:not-allowed}
 input{padding:10px 12px;border:1px solid #ccd1dd;border-radius:10px;font-size:16px;background:#fff;color:#222;min-height:44px}
@@ -39,8 +41,8 @@ h4{margin:0 0 8px}
 .room span{color:#888;font-size:13px}
 #connTip{color:#999;font-size:12px;margin:12px 0 6px}
 /* 牌桌 */
-#table{display:grid;grid-template-columns:168px minmax(0,1fr) 168px;grid-template-rows:auto minmax(0,1fr) auto auto;gap:8px;padding:8px;height:100vh;max-width:1100px;margin:0 auto;overflow:auto}
-#top{grid-column:1/4;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#0003;border-radius:12px;padding:8px 12px}
+#table{display:grid;grid-template-columns:168px minmax(0,1fr) 168px 250px;grid-template-rows:auto minmax(0,1fr) auto auto;gap:8px;padding:8px;height:100vh;max-width:1360px;margin:0 auto;overflow:auto}
+#top{grid-column:1/5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px 12px}
 #roomInfo{font-weight:700}
 #multInfo{font-size:14px;opacity:.9}
 #bottom{display:flex;gap:4px;margin-left:auto}
@@ -49,10 +51,10 @@ h4{margin:0 0 8px}
 #bottom .card .s{font-size:12px}
 #bottom .card .j{font-size:8px}
 #bottom .card .n{font-size:10px}
-#bottom .bk{width:34px;height:48px;border-radius:6px;border:1px dashed #fff6;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.7}
-.seat{background:#0003;border-radius:12px;padding:10px;font-size:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
-.seat.turn{outline:2px solid #ffd43b}
-.seat.me{grid-column:1/4;grid-row:3;background:#0002}
+#bottom .bk{width:34px;height:48px;border-radius:6px;border:1px dashed #adb5bd;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.7}
+.seat{background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:10px;font-size:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
+.seat.turn{outline:2px solid #f59f00}
+.seat.me{grid-column:1/4;grid-row:3;background:#f1f4f9}
 #oppL{grid-column:1;grid-row:2}
 #oppR{grid-column:3;grid-row:2}
 .seat .nm{font-weight:700;font-size:15px;word-break:break-all}
@@ -63,7 +65,7 @@ h4{margin:0 0 8px}
 .tag.off{background:#868e96;color:#fff}
 .tag.ok{background:#51cf66;color:#fff}
 .seat .bids{font-size:12px;opacity:.85;min-height:16px}
-.seat .cd{font-size:13px;color:#ffd43b;min-height:18px;font-weight:700}
+.seat .cd{font-size:13px;color:#d9480f;min-height:18px;font-weight:700}
 .seat .act{display:flex;flex-wrap:wrap;gap:3px;min-height:52px;align-items:center}
 .seat .act .ps{font-size:13px;opacity:.8}
 .seat .act .card{width:30px;height:44px}
@@ -71,7 +73,7 @@ h4{margin:0 0 8px}
 .seat .act .card .s{font-size:11px}
 .seat .act .card .j{font-size:7px}
 .seat .act .card .n{font-size:9px}
-#center{grid-column:2;grid-row:2;background:#0002;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;min-height:130px;text-align:center}
+#center{grid-column:2;grid-row:2;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;min-height:130px;text-align:center}
 #centerMsg{font-size:16px}
 #centerCards{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
 #centerCards .card{width:44px;height:62px}
@@ -81,8 +83,30 @@ h4{margin:0 0 8px}
 #hand .card .s{font-size:calc(var(--cw,52px) * 16 / 52)}
 #hand .card .j{font-size:calc(var(--cw,52px) * 9 / 52)}
 #hand .card .n{font-size:calc(var(--cw,52px) * 12 / 52)}
-#actions{grid-column:1/4;grid-row:4;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#actions{grid-column:1/5;grid-row:4;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #actions button{min-width:84px}
+/* 聊天（复用你画我猜） */
+#chat{grid-column:4;grid-row:2/5;display:flex;flex-direction:column;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px;min-height:0;position:relative}
+#chatLog{flex:1;overflow:auto;font-size:14px;min-height:80px}
+.msg{padding:4px 6px;border-radius:6px;margin-bottom:3px;word-break:break-word}
+.msg.sys{color:#868e96;font-size:12px;text-align:center}
+.msg.user b{color:#b45309;margin-right:6px}
+.msg.mine{background:#e2ebff}
+.msg.sticker img{max-width:110px;max-height:110px;display:block;margin-top:3px;border-radius:6px}
+#chatForm{display:flex;gap:6px;margin-top:8px}
+#chatForm input{flex:1;min-width:0;min-height:38px;padding:6px 10px;font-size:14px}
+#chatForm button{min-height:38px;padding:0 10px;font-size:14px}
+#emojiBtn{padding:0 8px}
+#emojiPanel{position:absolute;left:8px;right:8px;bottom:56px;max-height:260px;overflow:auto;background:#fff;color:#222;border-radius:10px;box-shadow:0 4px 16px #0006;padding:8px;z-index:20}
+#emojiPanel h5{margin:6px 0 4px;font-size:12px;color:#888;font-weight:400}
+#emojiPanel h5:first-child{margin-top:0}
+#emojiPanel .emHead{display:flex;align-items:center;justify-content:space-between}
+#emojiPanel .emHead h5{margin:0}
+#emojiPanel .emAdd{min-height:0;padding:3px 8px;font-size:12px;border-radius:6px}
+#emojiPanel .em{display:inline-block;font-size:22px;padding:3px 5px;cursor:pointer;border-radius:6px}
+#emojiPanel .em:hover,#emojiPanel .stk:hover{background:#eef1f7}
+#emojiPanel .stk{width:60px;height:60px;object-fit:contain;margin:3px;cursor:pointer;vertical-align:middle;border-radius:6px}
+#emojiPanel .empty{color:#999;font-size:12px;padding:4px 2px}
 #result{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:40;padding:14px}
 #resultBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(430px,94vw);max-height:92vh;overflow:auto}
 #resultBox h3{margin:0 0 10px;font-size:22px;text-align:center}
@@ -106,14 +130,21 @@ h4{margin:0 0 8px}
 .card.jk.big{color:#e03131;background:#fff8f8}
 .card.jk.small{color:#212529}
 .card.sel{transform:translateY(-16px);border-color:#4f7cff;box-shadow:0 4px 10px #4f7cff88}
+@media(max-width:960px){
+  #table{grid-template-columns:168px minmax(0,1fr) 168px;max-width:none}
+  #top{grid-column:1/4}
+  #actions{grid-column:1/4}
+  #chat{grid-column:1/4;grid-row:5;max-height:240px}
+}
 @media(max-width:700px){
-  #table{grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto auto;height:auto;min-height:100vh}
+  #table{grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto auto auto;height:auto;min-height:100vh}
   #top{grid-column:1/3}
   #oppL{grid-column:1;grid-row:2}
   #oppR{grid-column:2;grid-row:2}
   #center{grid-column:1/3;grid-row:3;min-height:120px}
   .seat.me{grid-column:1/3;grid-row:4}
   #actions{grid-column:1/3;grid-row:5}
+  #chat{grid-column:1/3;grid-row:6;max-height:220px}
   .card{width:46px;height:66px}
   .card .r{font-size:17px}
   #centerCards .card{width:40px;height:56px}
@@ -131,6 +162,11 @@ h4{margin:0 0 8px}
   #hand .card .r{font-size:16px}
   #hand .card .s{font-size:13px}
   #actions button{min-height:40px}
+  #chat{padding:6px}
+  #chatLog{font-size:13px}
+}
+@media (max-height:520px) and (min-width:701px) and (max-width:960px){
+  #chat{max-height:120px}
 }
 </style>
 </head>
@@ -182,6 +218,12 @@ h4{margin:0 0 8px}
     <div id="hand"></div>
   </div>
   <div id="actions"></div>
+  <div id="chat">
+    <div id="chatLog"></div>
+    <div id="emojiPanel" class="hidden"></div>
+    <input type="file" id="stickerFile" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+    <form id="chatForm"><button type="button" id="emojiBtn" class="ghost">表情</button><input id="chatInput" type="text" maxlength="100" autocomplete="off" placeholder="说点什么…"><button>发送</button></form>
+  </div>
 </div>
 
 <div id="result" class="hidden"><div id="resultBox"></div></div>
@@ -196,6 +238,7 @@ const PHASE = {waiting:'等待玩家', bidding:'叫分中', playing:'出牌中',
 let cid = sessionStorage.getItem('ddz_cid');
 if(!cid){ cid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('ddz_cid', cid); }
 let state = null, clockOffset = 0, sel = new Set(), hintIdx = 0, hintKey = '', chain = Promise.resolve();
+let curRoom = null, stickers = [];
 
 $('nameInput').value = localStorage.getItem('ddz_name') || '';
 
@@ -239,9 +282,63 @@ function post(type, data){
 }
 function connect(){
   const es = new EventSource('/api/ddz/events?cid=' + encodeURIComponent(cid));
-  es.onopen = () => { $('connTip').textContent = '已连接'; };
+  es.onopen = () => { $('connTip').textContent = '已连接'; $('chatLog').innerHTML = ''; };
   es.onerror = () => { $('connTip').textContent = '连接中断，正在重连…'; };
-  es.onmessage = e => { const m = JSON.parse(e.data); if(m.type==='ddz_state'){ state=m; clockOffset=m.now-Date.now(); render(); } };
+  es.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if(m.type==='ddz_state'){ state=m; clockOffset=m.now-Date.now(); render(); }
+    else if(m.type==='chat') addChat(m);
+    else if(m.type==='stickers'){ stickers=m.stickers||[]; if(!$('emojiPanel').classList.contains('hidden')) renderEmoji(); }
+  };
+}
+
+/* ---------- 聊天（复用你画我猜） ---------- */
+function addChat(m){
+  const d=document.createElement('div');
+  d.className='msg '+m.kind+(m.cid===cid?' mine':'');
+  if(m.kind==='user') d.innerHTML='<b>'+esc(m.name)+'</b>'+esc(m.text);
+  else if(m.kind==='sticker') d.innerHTML='<b>'+esc(m.name)+'</b><img src="'+esc(m.url)+'" loading="lazy">';
+  else d.textContent=m.text;
+  $('chatLog').appendChild(d); $('chatLog').scrollTop=1e9;
+}
+$('chatForm').onsubmit = e=>{
+  e.preventDefault();
+  const t=$('chatInput').value.trim(); if(!t) return;
+  $('chatInput').value=''; post('ddz_chat',{text:t});
+};
+const EMOJIS = Array.from('😂🤣😅😊😁😉😍🥰😘😎🤔😏🙄😒😢😭😤😡🥺😳🤯🥳🤗🤭🤫😴🤤😷🤒🤕👍👎👏🙌🤝🙏💪👌🤞🫡🤙👀💯🔥✨🎉🎊❤💔💢💥💦💨⭐🌙🍀🍎🍔🍟🍕🍜🍰🍺🎁🎈🚀🚗🏠🐶🐱🐼🐸🍓');
+function renderEmoji(){
+  let h = '<div class="emHead"><h5>表情包</h5><button type="button" class="emAdd">＋ 添加图片</button></div><div>';
+  h += stickers.length ? stickers.map(s=>`<img class="stk" src="${esc(s.url)}" title="${esc(s.name)}" loading="lazy">`).join('') : '<div class="empty">表情包目录里还没有图片</div>';
+  h += '</div><h5>表情</h5><div>'+EMOJIS.map(e=>`<span class="em">${e}</span>`).join('')+'</div>';
+  $('emojiPanel').innerHTML = h;
+}
+$('emojiBtn').onclick = ()=>{
+  const p=$('emojiPanel'); p.classList.toggle('hidden');
+  if(p.classList.contains('hidden')) return;
+  renderEmoji();
+  fetch('/api/stickers').then(r=>r.json()).then(j=>{ stickers=j.stickers||[]; renderEmoji(); }).catch(()=>{});
+};
+$('emojiPanel').onclick = e=>{
+  if(e.target.closest('.emAdd')){ $('stickerFile').click(); return; }
+  if(e.target.classList.contains('em')){ const i=$('chatInput'); i.value+=e.target.textContent; i.focus(); }
+  else if(e.target.classList.contains('stk')){ post('ddz_sticker',{name:e.target.title}); $('emojiPanel').classList.add('hidden'); }
+};
+$('stickerFile').onchange = e=>{
+  const files=[...e.target.files]; e.target.value='';
+  if(files.length) uploadStickers(files);
+};
+async function uploadStickers(files){
+  let ok=0, fail=0, lastErr='';
+  for(const f of files){
+    try{
+      const r = await fetch('/api/stickers/upload?name='+encodeURIComponent(f.name), {method:'POST', headers:{'Content-Type': f.type||'application/octet-stream'}, body: f});
+      const j = await r.json();
+      if(j && j.ok) ok++; else { fail++; lastErr = (j && j.error) || '上传失败'; }
+    }catch(_){ fail++; lastErr = '网络异常'; }
+  }
+  if(fail) toast(fail+' 张上传失败：'+lastErr); else if(ok) toast('已添加 '+ok+' 张表情包');
+  fetch('/api/stickers').then(r=>r.json()).then(j=>{ stickers=j.stickers||[]; renderEmoji(); }).catch(()=>{});
 }
 
 /* ---------- 大厅 ---------- */
@@ -306,7 +403,8 @@ function seatHTML(s, r, idx){
 
 function render(){
   if(!state) return;
-  if(!state.room){ sel.clear(); show('lobby'); renderLobby(); $('result').classList.add('hidden'); return; }
+  if(!state.room){ if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; $('emojiPanel').classList.add('hidden'); } sel.clear(); show('lobby'); renderLobby(); $('result').classList.add('hidden'); return; }
+  curRoom = state.room.code;
   show('table');
   const r = state.room, me = r.you_seat;
   const left = (me+2)%3, right = (me+1)%3;

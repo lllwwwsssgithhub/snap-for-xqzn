@@ -83,6 +83,9 @@ h4{margin:0 0 8px}
 #emojiPanel{position:absolute;left:10px;right:10px;bottom:58px;max-height:280px;overflow:auto;background:#fff;border:1px solid #d9dde8;border-radius:10px;box-shadow:0 4px 16px #0002;padding:8px;z-index:20}
 #emojiPanel h5{margin:6px 0 4px;font-size:12px;color:#888;font-weight:400}
 #emojiPanel h5:first-child{margin-top:0}
+#emojiPanel .emHead{display:flex;align-items:center;justify-content:space-between}
+#emojiPanel .emHead h5{margin:0}
+#emojiPanel .emAdd{padding:3px 8px;font-size:12px;border-radius:6px}
 #emojiPanel .em{display:inline-block;font-size:22px;padding:3px 5px;cursor:pointer;border-radius:6px}
 #emojiPanel .em:hover,#emojiPanel .stk:hover{background:#eef1f7}
 #emojiPanel .stk{width:64px;height:64px;object-fit:contain;margin:3px;cursor:pointer;vertical-align:middle;border-radius:6px}
@@ -153,6 +156,7 @@ h4{margin:0 0 8px}
   <div id="chat">
     <div id="chatLog"></div>
     <div id="emojiPanel" class="hidden"></div>
+    <input type="file" id="stickerFile" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
     <form id="chatForm"><button type="button" id="emojiBtn" class="ghost">表情</button><input id="chatInput" type="text" maxlength="100" autocomplete="off" placeholder="说点什么…"><button>发送</button></form>
   </div>
 </div>
@@ -291,7 +295,7 @@ $('chatForm').onsubmit = e=>{
 const EMOJIS = Array.from('😂🤣😅😊😁😉😍🥰😘😎🤔😏🙄😒😢😭😤😡🥺😳🤯🥳🤗🤭🤫😴🤤😷🤒🤕👍👎👏🙌🤝🙏💪👌🤞🫡🤙👀💯🔥✨🎉🎊❤💔💢💥💦💨⭐🌙🍀🍎🍔🍟🍕🍜🍰🍺🎁🎈🚀🚗🏠🐶🐱🐼🐸🍓');
 let stickers = [];
 function renderEmoji(){
-  let h = '<h5>表情包</h5><div>';
+  let h = '<div class="emHead"><h5>表情包</h5><button type="button" class="emAdd">＋ 添加图片</button></div><div>';
   h += stickers.length ? stickers.map(s=>`<img class="stk" src="${esc(s.url)}" title="${esc(s.name)}" loading="lazy">`).join('') : '<div class="empty">表情包目录里还没有图片</div>';
   h += '</div><h5>表情</h5><div>'+EMOJIS.map(e=>`<span class="em">${e}</span>`).join('')+'</div>';
   $('emojiPanel').innerHTML = h;
@@ -303,9 +307,26 @@ $('emojiBtn').onclick = ()=>{
   fetch('/api/stickers').then(r=>r.json()).then(j=>{ stickers=j.stickers||[]; renderEmoji(); }).catch(()=>{});
 };
 $('emojiPanel').onclick = e=>{
+  if(e.target.closest('.emAdd')){ $('stickerFile').click(); return; }
   if(e.target.classList.contains('em')){ const i=$('chatInput'); i.value+=e.target.textContent; i.focus(); }
   else if(e.target.classList.contains('stk')){ post('sticker',{name:e.target.title}); $('emojiPanel').classList.add('hidden'); }
 };
+$('stickerFile').onchange = e=>{
+  const files=[...e.target.files]; e.target.value='';
+  if(files.length) uploadStickers(files);
+};
+async function uploadStickers(files){
+  let ok=0, fail=0, lastErr='';
+  for(const f of files){
+    try{
+      const r = await fetch('/api/stickers/upload?name='+encodeURIComponent(f.name), {method:'POST', headers:{'Content-Type': f.type||'application/octet-stream'}, body: f});
+      const j = await r.json();
+      if(j && j.ok) ok++; else { fail++; lastErr = (j && j.error) || '上传失败'; }
+    }catch(_){ fail++; lastErr = '网络异常'; }
+  }
+  if(fail) toast(fail+' 张上传失败：'+lastErr); else if(ok) toast('已添加 '+ok+' 张表情包');
+  fetch('/api/stickers').then(r=>r.json()).then(j=>{ stickers=j.stickers||[]; renderEmoji(); }).catch(()=>{});
+}
 
 /* ---------- 渲染 ---------- */
 const PHASE = {waiting:'准备中', choosing:'选词中', drawing:'作画中', round_end:'结算', game_over:'已结束'};

@@ -449,6 +449,47 @@ def sticker_url(name):
     return "/stickers/" + quote(name) + "?v=" + v
 
 
+def sticker_magic_ok(data, ext):
+    """按文件头校验确实是图片，防止改后缀上传任意文件。"""
+    if ext == ".png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext in (".jpg", ".jpeg"):
+        return data.startswith(b"\xff\xd8\xff")
+    if ext == ".gif":
+        return data[:6] in (b"GIF87a", b"GIF89a")
+    if ext == ".webp":
+        return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return False
+
+
+def save_sticker(filename, data):
+    """保存上传的表情包，重名时自动加序号，返回 (文件名, 错误信息)。"""
+    base = os.path.basename(str(filename or "").replace("\\", "/")).strip()
+    stem, ext = os.path.splitext(base)
+    ext = ext.lower()
+    if not stem or ext not in STICKER_EXT:
+        return None, "只支持 png / jpg / gif / webp 图片"
+    if not data:
+        return None, "文件是空的"
+    if len(data) > STICKER_MAX:
+        return None, "图片超过 5MB 上限"
+    if not sticker_magic_ok(data, ext):
+        return None, "文件内容不是有效的图片"
+    stem = stem[:60]
+    try:
+        os.makedirs(STICKER_DIR, exist_ok=True)
+        name = stem + ext
+        n = 1
+        while os.path.exists(os.path.join(STICKER_DIR, name)):
+            name = "%s-%d%s" % (stem, n, ext)
+            n += 1
+        with open(os.path.join(STICKER_DIR, name), "wb") as f:
+            f.write(data)
+    except OSError:
+        return None, "保存失败，请检查表情包目录权限"
+    return name, None
+
+
 def sticker_watch():
     """目录里的图片有增删或替换时，主动把新列表推给所有在线玩家。"""
     last = None
@@ -465,6 +506,8 @@ def sticker_watch():
         with LOCK:
             for p in list(players.values()):
                 send(p, msg)
+            for p in list(ddz_players.values()):
+                ddz_send(p, msg)
 
 
 def act_join(p, d):
@@ -778,6 +821,7 @@ class DRoom:
         self.bot_seq = 0
         self.ai_token = 0       # 每次设置倒计时自增，用来丢弃过期的 AI 结果
         self.ai_pending = None  # 正在等待的 AI 决策
+        self.chat_log = []
 
 
 def ddz_send(p, msg):
@@ -1031,6 +1075,8 @@ def ddz_join(p, code):
     room.seats[i] = DSeat(p.cid, p.name)
     p.room = room
     p.seat = i
+    for m in room.chat_log:
+        ddz_send(p, m)
     ddz_ready(room)
     return None
 
@@ -1252,6 +1298,39 @@ def ddz_act_pass(p, d=None):
     return ddz_do_pass(room, p.seat)
 
 
+def ddz_bcast_chat(room, m):
+    room.chat_log.append(m)
+    del room.chat_log[:-60]
+    for st in room.seats:
+        if st is None or st.bot:
+            continue
+        pl = ddz_players.get(st.cid)
+        if pl is not None:
+            ddz_send(pl, m)
+
+
+def ddz_act_chat(p, d):
+    room = p.room
+    text = str(d.get("text", "")).strip()[:100]
+    if room is None or not text:
+        return None
+    m = {"type": "chat", "kind": "user", "cid": p.cid, "name": p.name, "text": text,
+         "ts": int(time.time() * 1000)}
+    ddz_bcast_chat(room, m)
+    return None
+
+
+def ddz_act_sticker(p, d):
+    room = p.room
+    name = os.path.basename(str(d.get("name", "")))
+    if room is None or name not in sticker_list():
+        return "表情不存在"
+    m = {"type": "chat", "kind": "sticker", "cid": p.cid, "name": p.name,
+         "url": sticker_url(name), "ts": int(time.time() * 1000)}
+    ddz_bcast_chat(room, m)
+    return None
+
+
 DDZ_ACTIONS = {
     "ddz_join": ddz_act_join,
     "ddz_create": ddz_act_create,
@@ -1263,6 +1342,8 @@ DDZ_ACTIONS = {
     "ddz_bid": ddz_act_bid,
     "ddz_play": ddz_act_play,
     "ddz_pass": ddz_act_pass,
+    "ddz_chat": ddz_act_chat,
+    "ddz_sticker": ddz_act_sticker,
 }
 
 
@@ -1434,6 +1515,29 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json({"error": "not found"}, 404)
 
+    def _sticker_upload(self):
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > STICKER_MAX:
+                raise ValueError
+            data = self.rfile.read(n)
+        except (ValueError, OSError):
+            self._json({"ok": False, "error": "文件过大或请求格式错误"}, 400)
+            return
+        q = parse_qs(urlparse(self.path).query)
+        filename = (q.get("name") or [""])[0]
+        name, err = save_sticker(filename, data)
+        if err:
+            self._json({"ok": False, "error": err}, 400)
+            return
+        msg = {"type": "stickers", "stickers": [{"name": x, "url": sticker_url(x)} for x in sticker_list()]}
+        with LOCK:
+            for p in list(players.values()):
+                send(p, msg)
+            for p in list(ddz_players.values()):
+                ddz_send(p, msg)
+        self._json({"ok": True, "name": name, "url": sticker_url(name)})
+
     def _ai_config_post(self):
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -1487,6 +1591,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/ddz/ai":
             self._ai_config_post()
+            return
+        if path == "/api/stickers/upload":
+            self._sticker_upload()
             return
         if path not in ("/api/action", "/api/ddz/action"):
             self._json({"error": "not found"}, 404)
@@ -1574,6 +1681,9 @@ class Handler(BaseHTTPRequestHandler):
             if p.room is not None:
                 ddz_sync_auto(p.room)
             ddz_send(p, ddz_state_for(p))
+            if p.room is not None:
+                for m in p.room.chat_log:
+                    ddz_send(p, m)
             ddz_push()
         self._stream(p, q, tok, 3)
 
