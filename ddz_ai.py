@@ -257,6 +257,7 @@ def make_snapshot(game, seat, names):
         "bombs": game.bombs,
         "base": game.base,
         "played": list(game.cards_played),
+        "history": [dict(e) for e in getattr(game, "history", [])],
     }
 
 
@@ -345,6 +346,33 @@ def build_messages(snap, kind, options):
             ls["seat"], who, _cards_text(ls["cards"]), tcn))
     else:
         lines.append("上一手牌：无（你可以自由首出）。")
+    hist = snap.get("history") or []
+    if hist:
+        segs = []
+        for e in hist:
+            nm = names[e["seat"]] if e["seat"] < len(names) else ("座位%d" % e["seat"])
+            if e.get("pass"):
+                segs.append("%s 过" % nm)
+            else:
+                segs.append("%s 出 %s" % (nm, _cards_text(e.get("cards") or [])))
+        lines.append("出牌历史（从早到晚）：" + "；".join(segs) + "。")
+    else:
+        lines.append("出牌历史：暂无。")
+    if snap["phase"] != "bidding" and snap.get("landlord") is not None:
+        seen = set(snap["hand"]) | set(snap["bottom"])
+        for e in hist:
+            seen.update(e.get("cards") or [])
+        unseen = [c for c in ddz.deck() if c not in seen]
+        cnt = {}
+        for c in unseen:
+            cnt[ddz.rank_of(c)] = cnt.get(ddz.rank_of(c), 0) + 1
+        labels = {17: "大王", 16: "小王", 15: "2", 14: "A", 13: "K", 12: "Q", 11: "J"}
+        parts = []
+        for r in range(17, 2, -1):
+            n = cnt.get(r, 0)
+            if n:
+                parts.append("%s×%d" % (labels.get(r, str(r)), n))
+        lines.append("外面剩余牌（全副牌扣除你的手牌、底牌和所有已出牌）：" + (" ".join(parts) if parts else "无") + "。")
     lines.append("你的手牌（%d 张）：%s" % (len(snap["hand"]), _cards_text(snap["hand"])))
     lines.append("")
     lines.append("【候选动作】（只能从中选一个编号）")
@@ -366,6 +394,9 @@ def call_api(cfg, messages):
         "max_tokens": max(1024, int(cfg.get("max_tokens") or 200)),
         "stream": False,
     }
+    if cfg.get("disable_thinking", True):
+        # 推理型模型默认会花大量 token 思考，容易把 max_tokens 耗光导致正文为空；关闭思考更快更稳定
+        body["thinking"] = {"type": "disabled"}
     req = urllib.request.Request(
         normalize_url(cfg["url"]),
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),

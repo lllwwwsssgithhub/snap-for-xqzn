@@ -448,7 +448,7 @@ function seatHTML(s, r, idx){
   const act = s.last ? (s.last.type==='play' ? cardsHTML(s.last.cards) : (s.last.type==='pass' ? '<span class="ps">不出</span>' : `<span class="ps">${s.last.score?s.last.score+' 分':'不叫'}</span>`)) : '';
   const bids = s.bids && s.bids.length ? '叫分：' + s.bids.map(b=>b?b+'分':'不叫').join(' ') : '';
   const rm = s.bot && (r.phase==='waiting'||r.phase==='over') ? `<button class="ghost" data-act="rmbot" data-seat="${s.seat}">移除</button>` : '';
-  return `<div class="nm">${esc(s.name)}${s.landlord?'<i class="tag">地主</i>':''}${s.bot?`<i class="tag ${s.ai?'ai':'bot'}">${s.ai?'AI':'电脑'}</i>`:''}${!s.bot&&s.auto?'<i class="tag bot">托管</i>':''}${!s.bot&&!s.online?'<i class="tag off">离线</i>':''}${r.phase==='over'&&(s.again||s.bot)?'<i class="tag ok">已准备</i>':''}</div>`+
+  return `<div class="nm">${esc(s.name)}${s.landlord?'<i class="tag">地主</i>':''}${s.bot?`<i class="tag ${s.ai?'ai':'bot'}">${s.ai?'AI':'电脑'}</i>`:''}${!s.bot&&s.gone?'<i class="tag off">已离开</i>':''}${!s.bot&&!s.gone&&s.auto?'<i class="tag bot">托管</i>':''}${!s.bot&&!s.gone&&!s.online?'<i class="tag off">离线</i>':''}${r.phase==='over'&&(s.again||s.bot)?'<i class="tag ok">已准备</i>':''}</div>`+
     `<div class="sc">积分 ${s.score} · 剩 ${s.count} 张</div><div class="bids">${bids}</div><div class="cd" id="cd${idx}"></div><div class="act">${act}${rm}</div>`;
 }
 
@@ -506,12 +506,14 @@ function renderActions(r, me){
   let h = '';
   if(r.phase==='bidding'){
     h = `<button data-bid="0"${mine?'':' disabled'}>不叫</button>` +
-        [1,2,3].map(s=>`<button data-bid="${s}"${mine&&s>r.highest?'':' disabled'}>${s} 分</button>`).join('') + tg;
+        [1,2,3].map(s=>`<button data-bid="${s}"${mine&&s>r.highest?'':' disabled'}>${s} 分</button>`).join('') + tg +
+        `<button class="ghost" data-act="leave">离开房间</button>`;
   } else if(r.phase==='playing'){
     h = `<button data-act="play"${mine&&sel.size?'':' disabled'}>出牌</button>`+
         `<button class="ghost" data-act="pass"${mine&&r.last&&r.last.seat!==me?'':' disabled'}>不出</button>`+
         `<button class="warn" data-act="hint"${mine?'':' disabled'}>提示</button>`+
-        `<button class="ghost" data-act="clear"${sel.size?'':' disabled'}>重选</button>` + tg;
+        `<button class="ghost" data-act="clear"${sel.size?'':' disabled'}>重选</button>` + tg +
+        `<button class="ghost" data-act="leave">离开房间</button>`;
   } else if(r.phase==='waiting'){
     h = `<button data-act="addbot"${r.seats.some(s=>s.empty)?'':' disabled'}>添加电脑</button>`+
         tg + `<button class="ghost" data-act="leave">离开房间</button>`;
@@ -570,7 +572,7 @@ function onAction(e){
   else if(act==='auto'){ post('ddz_auto'); }
   else if(act==='addbot'){ post('ddz_add_bot'); }
   else if(act==='rmbot'){ post('ddz_remove_bot',{seat:+b.dataset.seat}); }
-  else if(act==='leave'){ if(confirm('离开当前房间？')) post('ddz_leave'); }
+  else if(act==='leave'){ if(confirm(r.phase==='bidding'||r.phase==='playing'?'离开当前房间？本局剩余时间由电脑自动接管。':'离开当前房间？')) post('ddz_leave'); }
 }
 $('actions').onclick = onAction;
 $('resultBox').onclick = onAction;

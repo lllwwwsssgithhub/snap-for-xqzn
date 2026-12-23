@@ -52,7 +52,6 @@ rooms = {}              # code -> Room
 # ---------------------------------------------------------------- 身份认证
 ALLOWED_USERS = ("周飞飞", "李汶昇", "郑淦玮", "陈明康", "唐舒畅")
 AUTH_COOKIE = "dg_user"
-AUTH_MAX_AGE = 30 * 24 * 3600
 
 
 def load_auth_secret():
@@ -869,7 +868,7 @@ def ddz_state_for(p):
         pl = ddz_players.get(st.cid)
         seats.append({"seat": i, "empty": False, "cid": st.cid, "name": st.name, "score": st.score,
                       "online": bool(pl is not None and pl.online), "auto": st.auto, "bot": st.bot,
-                      "manual_auto": st.manual_auto, "ai": bool(st.bot and ai_on),
+                      "gone": st.gone, "manual_auto": st.manual_auto, "ai": bool(st.bot and ai_on),
                       "again": st.again, "bids": list(st.bids), "last": st.last,
                       "landlord": bool(g is not None and g.landlord == i),
                       "count": len(g.hands[i]) if g is not None else 0})
@@ -910,7 +909,8 @@ def ddz_arm(room):
     seat = g.turn
     st = room.seats[seat] if 0 <= seat < 3 else None
     dur = DDZ_BID_SEC if g.phase == "bidding" else DDZ_PLAY_SEC
-    use_ai = bool(st is not None and st.auto and (st.bot or st.manual_auto) and ddz_ai.is_ready())
+    use_ai = bool(st is not None and st.auto and (st.bot or st.manual_auto or st.gone)
+                  and ddz_ai.is_ready())
     if use_ai and g.phase == "playing" and not g.moves(seat):
         use_ai = False              # 没有能压的牌：直接由规则托管过牌
     if st is not None and st.auto:
@@ -960,7 +960,8 @@ def ddz_ai_worker(room, token, seat, kind, snap, options, cfg):
             return
         g = room.game
         st = room.seats[seat] if 0 <= seat < 3 else None
-        if (g is None or st is None or not st.auto or not (st.bot or st.manual_auto)
+        if (g is None or st is None or not st.auto
+                or not (st.bot or st.manual_auto or st.gone)
                 or g.turn != seat or room.phase not in ("bidding", "playing")):
             return
         if not ddz_ai.is_ready():
@@ -1051,8 +1052,43 @@ def ddz_settle(room):
             if pl is not None and pl.room is room:
                 pl.room = None
                 pl.seat = -1
-    if not any(room.seats) and room.code != "0000":
+    ddz_dissolve_if_empty(room)
+
+
+def ddz_has_human(room):
+    """房间里是否还有真人玩家（电脑和主动离开的座位不算）。"""
+    return any(st is not None and not st.bot and not st.gone for st in room.seats)
+
+
+def ddz_dissolve_if_empty(room):
+    """真人都走了、只剩电脑时解散房间；常驻大厅 0000 只清空回到等待状态。"""
+    if ddz_has_human(room):
+        return False
+    if (room.code == "0000" and room.phase == "waiting" and room.game is None
+            and not any(room.seats)):
+        return False                # 大厅本来就已经是空的等待状态
+    for st in room.seats:
+        if st is not None:
+            pl = ddz_players.get(st.cid)
+            if pl is not None and pl.room is room:
+                pl.room = None
+                pl.seat = -1
+    if room.code == "0000":
+        room.seats = [None, None, None]
+        room.game = None
+        room.phase = "waiting"
+        room.deadline = 0.0
+        room.phase_dur = 0.0
+        room.start_at = 0.0
+        room.round = 0
+        room.bot_seq = 0
+        room.ai_token += 1
+        room.ai_pending = None
+        room.chat_log = []
+        room.ai_log = []
+    else:
         ddz_rooms.pop(room.code, None)
+    return True
 
 
 def ddz_leave(p):
@@ -1068,11 +1104,13 @@ def ddz_leave(p):
     if room.phase in ("bidding", "playing"):
         st.gone = True              # 本局由电脑托管到结束
         st.auto = True
+        g = room.game
+        if g is not None and g.turn == i:
+            ddz_arm(room)           # 正好轮到该座位：立刻切到电脑托管
     else:
         room.seats[i] = None
         room.start_at = 0.0
-    if not any(room.seats) and room.code != "0000":
-        ddz_rooms.pop(room.code, None)
+    ddz_dissolve_if_empty(room)
 
 
 def ddz_join(p, code):
@@ -1081,7 +1119,25 @@ def ddz_join(p, code):
         return "房间不存在"
     i = ddz_seat_of(room, p.cid)
     if i >= 0:                      # 已经在房间里：只同步昵称
-        room.seats[i].name = p.name
+        st = room.seats[i]
+        st.name = p.name
+        if not st.gone:
+            return None
+        if p.room is not None and p.room is not room:
+            ddz_leave(p)
+        old_auto = st.auto
+        st.gone = False             # 离开后重新加入：恢复真人操作
+        p.room = room
+        p.seat = i
+        ddz_sync_auto(room)
+        for m in room.chat_log:
+            ddz_send(p, m)
+        for m in room.ai_log:
+            ddz_send(p, m)
+        g = room.game
+        if (room.phase in ("bidding", "playing") and g is not None
+                and g.turn == i and st.auto != old_auto):
+            ddz_arm(room)
         return None
     if p.room is not None:
         ddz_leave(p)
@@ -1161,7 +1217,7 @@ def ddz_auto(room):
     st = room.seats[seat]
     if st is None:
         return
-    act, arg = g.bot_move(seat) if (st.bot or st.manual_auto) else g.auto_move(seat)
+    act, arg = g.bot_move(seat) if (st.bot or st.manual_auto or st.gone) else g.auto_move(seat)
     if act == "bid":
         ddz_do_bid(room, seat, arg)
     elif act == "play":
@@ -1436,8 +1492,8 @@ def ddz_ticker():
                                 pl.room = None
                                 pl.seat = -1
                             changed = True
-                    if not any(room.seats) and room.code != "0000":
-                        ddz_rooms.pop(room.code, None)
+                    if ddz_dissolve_if_empty(room):
+                        continue
                 elif room.deadline and now >= room.deadline:
                     ddz_auto(room)
                     changed = True
@@ -1604,8 +1660,7 @@ class Handler(BaseHTTPRequestHandler):
         if name not in ALLOWED_USERS:
             self._json({"ok": False, "error": "你不是名单内人员，无法进入"}, 403)
             return
-        cookie = "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax" % (
-            AUTH_COOKIE, auth_token(name), AUTH_MAX_AGE)
+        cookie = "%s=%s; Path=/; HttpOnly; SameSite=Lax" % (AUTH_COOKIE, auth_token(name))
         self._json({"ok": True, "name": name}, extra_headers=[("Set-Cookie", cookie)])
 
     def do_POST(self):

@@ -287,8 +287,8 @@ _CONTROL_COST = {14: 1.0, 15: 7.0, 16: 10.0, 17: 12.0}   # A / 2 / 小王 / 大�
 
 
 def _longest_run(cnt, need, size):
-    """最长的「每个牌点恰好 need 张」连续区间（最高到 A）；不足 size 返回 None。"""
-    ranks = sorted(r for r in cnt if r <= MAX_SEQ_RANK and cnt[r] == need)
+    """最长的每点都至少有 need 张的连续区间（最高到 A）；不足 size 返回 None。"""
+    ranks = sorted(r for r in cnt if r <= MAX_SEQ_RANK and cnt[r] >= need)
     best = None
     i = 0
     while i < len(ranks):
@@ -303,17 +303,46 @@ def _longest_run(cnt, need, size):
 
 
 def min_plays(hand):
-    """估算打完这副牌最少还要几手（贪心近似），用来衡量出牌后的手牌形状。"""
+    """估算打完这副牌最少还要几手（贪心拆牌 + 翅膀吸收），用来衡量出牌后的手牌形状。"""
     cnt = Counter(rank_of(c) for c in hand)
-    plays = 0
     if cnt.get(16) and cnt.get(17):
-        plays += 1
         cnt[16] -= 1
         cnt[17] -= 1
-    for r in [r for r in cnt if cnt[r] == 4]:
+        cnt = {r: v for r, v in cnt.items() if v > 0}
+        rocket = 1
+    else:
+        rocket = 0
+    # 两种贪心：允许炸弹/飞机拆进顺子，或先保留炸弹，取更小值
+    return rocket + min(_min_plays_core(cnt, False), _min_plays_core(cnt, True))
+
+
+def _min_plays_core(cnt0, reserve_quads):
+    cnt = dict(cnt0)
+    plays = 0
+    locked = 0
+
+    quads = 0
+    if reserve_quads:
+        for r in [r for r in cnt if cnt[r] == 4]:
+            quads += 1
+            del cnt[r]
+
+    # 飞机骨架（记录长度，翅膀稍后吸收）；用 4 张里的 3 张当骨架时，
+    # 多出的那张不能拿去当同一手牌的翅膀，单独算一手。
+    planes = []
+    while True:
+        run = _longest_run(cnt, 3, 2)
+        if not run:
+            break
         plays += 1
-        cnt[r] = 0
-    cnt = {r: v for r, v in cnt.items() if v > 0}
+        planes.append(len(run))
+        for r in run:
+            cnt[r] -= 3
+            if cnt[r] == 0:
+                del cnt[r]
+            else:
+                locked += 1
+                del cnt[r]
 
     def take(need, size):
         nonlocal plays
@@ -327,16 +356,54 @@ def min_plays(hand):
                 if cnt[r] == 0:
                     del cnt[r]
 
-    take(3, 2)                      # 飞机
     take(2, 3)                      # 连对
     take(1, 5)                      # 顺子
 
     singles = sum(1 for v in cnt.values() if v == 1)
     pairs = sum(1 for v in cnt.values() if v == 2)
-    triples = sum(1 for v in cnt.values() if v >= 3)
-    wing_pair = min(triples, pairs)                                  # 三带一对
-    wing_single = min(triples - wing_pair, singles)                  # 三带一
-    return plays + triples + (pairs - wing_pair) + (singles - wing_single)
+    triples = sum(1 for v in cnt.values() if v == 3)
+    quads += sum(1 for v in cnt.values() if v == 4)
+
+    # 飞机带翅膀：优先把剩下的对子/单张吸收掉（拆对子凑奇数翅膀不省手数）
+    for k in sorted(planes, reverse=True):
+        pair_save = k if pairs >= k else 0
+        s_used = min(singles, k)
+        rem = k - s_used
+        p_full = min(pairs, rem // 2)
+        need_extra = rem - 2 * p_full
+        can_break = bool(need_extra) and pairs - p_full >= 1
+        single_ok = need_extra == 0 or (need_extra == 1 and can_break)
+        single_save = (s_used + p_full) if single_ok else -1
+        if pair_save >= single_save and pair_save > 0:
+            pairs -= k
+        elif single_save > 0:
+            singles -= s_used
+            pairs -= p_full
+            if need_extra and can_break:
+                pairs -= 1
+                singles += 1
+        # 两种都不够翅膀则裸打飞机
+
+    # 四带二：每个炸弹最多带走两对或两张单牌
+    plays += quads
+    for _ in range(quads):
+        if pairs >= 2:
+            pairs -= 2
+        elif singles >= 2:
+            singles -= 2
+        elif pairs >= 1:
+            pairs -= 1          # 带走一对（或单牌+拆对子一张，都会剩一张单牌）
+        # 否则裸炸
+
+    # 三带一 / 三带一对
+    plays += triples
+    for _ in range(triples):
+        if pairs > 0:
+            pairs -= 1
+        elif singles > 0:
+            singles -= 1
+
+    return plays + locked + singles + pairs
 
 
 def evaluate(hand, cards, ctx=None):
@@ -355,6 +422,7 @@ def evaluate(hand, cards, ctx=None):
         return 1e9
     urgent = bool(ctx.get("urgent"))
     pressure = bool(ctx.get("pressure"))
+    rank0 = rank_of(cards[0])
     score = 10.0 * min_plays(left)
     score += sum(_CONTROL_COST.get(rank_of(c), 0.0) for c in cards)
     if h["type"] in ("bomb", "rocket"):
@@ -365,7 +433,14 @@ def evaluate(hand, cards, ctx=None):
     if splits_bomb(hand, cards):
         score += 4.0 if urgent else 25.0
     if ctx.get("danger_single") and h["type"] == "single":
-        score += 12.0                       # 对手只剩 1 张还送单张
+        # 对手只剩 1 张：别送小单张，2/王 可以抢
+        score += 12.0 if rank0 <= 13 else (6.0 if rank0 == 14 else (3.0 if rank0 == 15 else 0.0))
+    if ctx.get("must_block") and h["type"] == "single":
+        score += max(0.0, 15 - rank0) * 1.2     # 卡在队友和地主之间：尽量用大单张挡
+    if ctx.get("danger_pair") and h["type"] == "pair":
+        score += 8.0                           # 对手剩 2 张：别领出对子送走
+    if ctx.get("feed_partner") and h["type"] == "single":
+        score -= 6.0 + 0.4 * (15 - rank0)      # 队友只剩 1 张：领小单张喂牌
     score -= 0.05 * len(cards)              # 同代价时偏好一次多出
     return score
 
@@ -377,11 +452,33 @@ def veto(hand, cards, ctx=None):
         return "不是合法牌型"
     used = set(cards)
     finish = all(c in used for c in hand)   # 这一手能直接走完
-    if ctx.get("partner_led") and not finish:
+    if ctx.get("partner_led") and not finish and not ctx.get("must_block"):
         return "不压队友的牌"
     if splits_bomb(hand, cards) and not finish and not ctx.get("urgent"):
         return "不为小利拆炸弹"
     return None
+
+
+def bid_score(hand):
+    """叫分强度（参考 RLCard 的 get_landlord_score）：王炸 8；大王 4/小王 3；炸弹 6；每个 2 加 2、A 加 1。"""
+    cnt = Counter(rank_of(c) for c in hand)
+    big, small = cnt.get(17, 0), cnt.get(16, 0)
+    score = 0
+    if big and small:
+        score += 8
+        big -= 1
+        small -= 1
+    score += 4 * big + 3 * small
+    score += 2 * cnt.get(15, 0) + cnt.get(14, 0)
+    score += 6 * sum(1 for n in cnt.values() if n == 4)
+    return score
+
+
+def bid_want(hand, highest):
+    """根据叫分强度决定叫几分：4/5/6 分对应叫 1/2/3 分，且必须高于当前最高分。"""
+    score = bid_score(hand)
+    want = 3 if score >= 6 else (2 if score >= 5 else (1 if score >= 4 else 0))
+    return want if want > highest else 0
 
 
 def should_pass(hand, cards, ctx=None):
@@ -437,6 +534,7 @@ class Game:
         self.passes = 0
         self.plays = [0, 0, 0]          # 每人出牌的次数
         self.cards_played = [0, 0, 0]   # 每人已出的张数
+        self.history = []               # 出牌历史：[{"seat": s, "cards": [...]}] 或 [{"seat": s, "pass": True}]
         self.result = None
         self.deals += 1
 
@@ -494,22 +592,31 @@ class Game:
         counts = [len(h) for h in self.hands]
         last_seat = self.last["seat"] if self.last else None
         landlord = self.landlord
+        partner = None
         if landlord is None:
             foes, partner_led = [], False
         elif seat == landlord:
             foes, partner_led = [s for s in range(3) if s != seat], False
         else:
             foes = [landlord]
+            partner = next(s for s in range(3) if s != seat and s != landlord)
             partner_led = (last_seat is not None and last_seat != seat
-                           and last_seat != landlord)
+                           and last_seat == partner)
         min_foe = min((counts[s] for s in foes), default=99)
+        partner_count = counts[partner] if partner is not None else None
+        lead = self.last is None or self.last["seat"] == seat
+        must_block = bool(partner_led and (seat + 1) % 3 == landlord and min_foe <= 1)
         return {
             "seat": seat, "landlord": landlord, "counts": counts,
             "last_seat": last_seat, "last": self.last["hand"] if self.last else None,
-            "partner_led": partner_led, "min_foe": min_foe,
+            "partner_led": partner_led, "partner_count": partner_count,
+            "min_foe": min_foe,
             "urgent": min_foe <= 2,             # 可以拆炸弹/不惜代价
             "pressure": min_foe <= 4,           # 该用炸、不该主动让牌
             "danger_single": min_foe <= 1,      # 对手只剩 1 张：别送单张
+            "must_block": must_block,           # 队友出牌后、地主只剩 1 张：必须挡住
+            "danger_pair": min_foe == 2 and lead,   # 对手剩 2 张时别领对子
+            "feed_partner": partner_count == 1 and lead,   # 队友只剩 1 张：喂小单张
         }
 
     def choose_move(self, seat):
@@ -557,6 +664,7 @@ class Game:
         if h["type"] in ("bomb", "rocket"):
             self.bombs += 1
         self.last = {"seat": seat, "cards": ids, "hand": h}
+        self.history.append({"seat": seat, "cards": ids})
         self.passes = 0
         if not self.hands[seat]:
             self._finish(seat)
@@ -571,6 +679,7 @@ class Game:
             return "还没轮到你"
         if self.target(seat) is None:
             return "首出不能不出"
+        self.history.append({"seat": seat, "pass": True})
         self.passes += 1
         if self.passes >= 2:
             lead = self.last["seat"]
@@ -591,12 +700,8 @@ class Game:
         return ("pass", None)
 
     def bot_bid(self, seat):
-        """电脑叫分：按王、2、炸弹、A 的数量估手牌强度，够强才叫，且必须高于当前最高分。"""
-        cnt = Counter(rank_of(c) for c in self.hands[seat])
-        strength = (3 * cnt.get(17, 0) + 2 * cnt.get(16, 0) + 1.5 * cnt.get(15, 0)
-                    + 3 * sum(1 for n in cnt.values() if n == 4) + 0.5 * cnt.get(14, 0))
-        want = 3 if strength >= 8 else (2 if strength >= 6 else (1 if strength >= 4.5 else 0))
-        return want if want > self.highest else 0
+        """电脑叫分：按 bid_want 的手牌强度估分叫分，且必须高于当前最高分。"""
+        return bid_want(self.hands[seat], self.highest)
 
     def bot_move(self, seat):
         """电脑玩家的动作：按手牌强度叫分，出牌按 evaluate 选最优的一手。"""
