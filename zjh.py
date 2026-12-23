@@ -12,6 +12,16 @@ START_STAKE = 1
 RAISE_LEVELS = (2, 4, 8, 16, 32)
 RAISE_CAP = RAISE_LEVELS[-1]
 MAX_TURNS = 24
+BOT_STYLES = {
+    "tight": {"look": 1.12, "call_lo": 1.08, "raise_lo": 1.25, "bluff": 0.04,
+              "blind_raise": 0.8, "blind_call": 0.75, "dark_compare": 0.8},
+    "balanced": {"look": 1.0, "call_lo": 0.96, "raise_lo": 1.0, "bluff": 0.07,
+                 "blind_raise": 1.0, "blind_call": 1.0, "dark_compare": 1.0},
+    "loose": {"look": 0.92, "call_lo": 0.84, "raise_lo": 1.1, "bluff": 0.06,
+              "blind_raise": 0.9, "blind_call": 1.25, "dark_compare": 0.9},
+    "aggressive": {"look": 0.95, "call_lo": 0.9, "raise_lo": 0.82, "bluff": 0.13,
+                   "blind_raise": 1.45, "blind_call": 1.05, "dark_compare": 1.5},
+}
 
 
 def rank_of(c):
@@ -122,6 +132,8 @@ class Game:
             raise ValueError("至少需要 2 名玩家")
         self.turn = first if first in seats else self.rng.choice(seats)
         self.started_n = len(seats)
+        self.styles = [self.rng.choice(list(BOT_STYLES.values())) for _ in range(n)]
+        self.last_raise = None
         self.phase = "playing"
         self.turn_count = 0
         self.max_turns = max(MAX_TURNS, len(seats) * 4)
@@ -216,6 +228,7 @@ class Game:
         self._pay(seat, cost)
         self.last = {"seat": seat, "type": "raise", "amount": cost, "stake": target,
                      "seen": self.seen[seat]}
+        self.last_raise = {"seat": seat, "stake": target, "seen": self.seen[seat]}
         self._after_turn(seat)
         return None
 
@@ -237,8 +250,8 @@ class Game:
         err = self._can_act(seat)
         if err:
             return err
-        if not self.seen[seat] and self.round_no() < 2:
-            return "第一轮不能暗开，第二轮起才可以"
+        if not self.seen[seat] and self.round_no() < 3:
+            return "前两轮不能暗开，第三轮起才可以"
         try:
             target = int(target)
         except (TypeError, ValueError):
@@ -250,8 +263,6 @@ class Game:
         cost = self.stake * 2
         self._pay(seat, cost)
         dark = not self.seen[seat]
-        if dark:
-            self.seen[seat] = True
         winner, loser = (seat, target) if compare(self.hands[seat], self.hands[target]) > 0 else (target, seat)
         self.alive[loser] = False
         self.folded[loser] = True
@@ -320,51 +331,88 @@ class Game:
         target = self.rng.choice(others)
         stake = self.stake
         rnd = self.round_no()
+        style = self.styles[seat] if seat < len(self.styles) else BOT_STYLES["balanced"]
+        agg = self.last_raise
+        blind_pressure = bool(
+            agg and agg["seat"] != seat and self.alive[agg["seat"]]
+            and not agg["seen"] and agg["stake"] >= 4
+        )
         if not self.seen[seat]:
             # 暗牌阶段不能读取牌力：只根据公开信息（注额、轮次、人数）和随机风格行动
-            if stake <= 2:
-                look_p = 0.03 + (rnd - 1) * 0.03
-            else:
-                look_p = min(0.9, 0.06 + stake * 0.07 + (rnd - 1) * 0.06)
-            if self.rng.random() < look_p:
-                self.seen[seat] = True
-            else:
+            nxt = self.next_raise()
+            if blind_pressure:
+                # 面对暗牌高加：混合暗再加、暗跟、看牌和弃牌，避免被高注轻易诈走
                 r = self.rng.random()
-                if rnd >= 2 and stake <= 8 and r < 0.05:
-                    return ("compare", target)
-                nxt = self.next_raise()
-                raise_p = 0.16 if stake <= 2 else (0.08 if stake <= 8 else 0.03)
-                if nxt and stake <= 8 and r < 0.05 + raise_p:
+                bluff_raise = (0.10 if stake <= 8 else 0.06) * style["blind_raise"]
+                if nxt and stake < RAISE_CAP and r < bluff_raise:
                     return ("raise", nxt)
-                call_p = {1: 0.88, 2: 0.78, 4: 0.48, 8: 0.3}.get(stake, 0.12)
-                if r < 0.05 + raise_p + call_p:
+                defend_call = (0.34 if alive_n <= 4 else 0.22) * style["blind_call"]
+                if stake >= 16:
+                    defend_call *= 0.55
+                if r < bluff_raise + defend_call:
                     return ("call", None)
-                return ("fold", None)
+                look_p = min(0.75, 0.25 + (rnd - 1) * 0.1) * style["look"]
+                if self.rng.random() < look_p:
+                    self.seen[seat] = True
+                else:
+                    return ("fold", None)
+            else:
+                if stake <= 2:
+                    look_p = 0.03 + (rnd - 1) * 0.03
+                else:
+                    look_p = min(0.75, 0.06 + stake * 0.06 + (rnd - 1) * 0.06)
+                look_p *= style["look"]
+                if self.rng.random() < look_p:
+                    self.seen[seat] = True
+                else:
+                    r = self.rng.random()
+                    compare_p = 0.04 * style["dark_compare"] if rnd >= 3 and stake <= 8 else 0
+                    if r < compare_p:
+                        return ("compare", target)
+                    raise_p = (0.16 if stake <= 2 else (0.08 if stake <= 8 else 0.03)) * style["blind_raise"]
+                    if nxt and stake <= 8 and r < compare_p + raise_p:
+                        return ("raise", nxt)
+                    call_p = {1: 0.86, 2: 0.74, 4: 0.46, 8: 0.28}.get(stake, 0.12) * style["blind_call"]
+                    if r < compare_p + raise_p + min(0.92, call_p):
+                        return ("call", None)
+                    return ("fold", None)
         # 已看牌：根据对手人数和自己的牌模拟胜率，再按底池赔率决策
         opp_n = max(1, alive_n - 1)
         p_win = self.estimate_win(seat, opp_n)
         p_one = p_win if opp_n == 1 else self.estimate_win(seat, 1)
         cost = self.call_cost(seat)
         pot_odds = cost / max(1, self.pot + cost)
+        req = pot_odds * style["call_lo"]
         avail = [v for v in RAISE_LEVELS if v > self.stake]
         edge = p_win * alive_n
-        # 两人局胜率过半即可比牌；多人局只在牌力明显领先时低概率清人
-        if opp_n == 1 and p_win >= 0.58 and self.stake >= 2:
+        if blind_pressure:
+            # 面对暗牌高加时放宽抓诈唬范围，避免“高加必弃”
+            req *= 0.78
+            if p_one >= 0.42 and self.rng.random() < 0.32 * style["blind_call"]:
+                return ("call", None)
+        # 跟注阈值随机浮动，混合跟注/弃牌，不总是只玩大牌
+        req *= self.rng.uniform(0.78, 1.12)
+        # 两人局胜率过半时可考虑比牌；多人局只在牌力明显领先时低概率清人
+        if opp_n == 1 and self.stake >= 2 and p_win >= 0.55 and (p_win >= 0.76 or self.rng.random() < 0.45):
             return ("compare", target)
         if opp_n > 1 and p_win >= 0.45 and p_one >= 0.78 and self.stake <= 4 and self.rng.random() < 0.45:
             return ("compare", target)
+        # 偶尔用小牌/中等牌诈唬加注，避免“加注必是大牌”的规律
+        bluff_p = style["bluff"] * (0.5 if self.stake >= 8 else 1.0)
+        if avail and self.stake <= 8 and p_one >= 0.35 and self.rng.random() < bluff_p:
+            return ("raise", avail[0])
         # 胜率明显高于平均且满足底池赔率时加注；牌越强档位越高
-        if avail and self.stake <= 16 and edge >= 1.65 and p_win >= pot_odds * 1.25:
+        if avail and self.stake <= 16 and edge >= 1.65 * style["raise_lo"] and p_win >= req * 1.2:
             idx = 0
             if p_one >= 0.88 and len(avail) > 1:
                 idx = 1
             if p_one >= 0.95 and len(avail) > 2:
                 idx = 2
             return ("raise", avail[idx])
-        # 胜率达到跟注的底池赔率要求则跟注
-        if p_win >= pot_odds * 0.95:
+        # 胜率达到随机化后的底池赔率要求则跟注
+        if p_win >= req:
             return ("call", None)
         # 小注时偶尔用边缘牌便宜跟注，避免过度弃牌
-        if self.stake <= 2 and p_win >= 0.16:
+        if self.stake <= 2 and p_win >= 0.14:
             return ("call", None)
         return ("fold", None)

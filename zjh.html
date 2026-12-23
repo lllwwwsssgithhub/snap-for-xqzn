@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>炸金花 · 局域网版</title>
 <style>
@@ -20,7 +20,7 @@ h4{margin:0 0 8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#000c;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw;text-align:center}
 #toast.show{opacity:.95}
-#lobby{max-width:480px;margin:4vh auto;padding:20px;background:#fff;color:#222;border-radius:14px;box-shadow:0 4px 20px #0003;width:94%}
+#lobby{max-width:480px;margin:clamp(12px,4vh,40px) auto;padding:clamp(14px,4vw,20px);background:#fff;color:#222;border-radius:14px;box-shadow:0 4px 20px #0003;width:min(480px,calc(100vw - 24px))}
 #lobby h1{margin:0 0 4px;font-size:28px;color:#c2410c}
 #lobby .tip{color:#777;font-size:13px;margin:0 0 14px}
 #lobby input[type=text]{width:100%}
@@ -31,7 +31,7 @@ h4{margin:0 0 8px}
 .room b{flex:1}
 .room span{color:#888;font-size:13px}
 #connTip{color:#999;font-size:12px;margin:12px 0 6px}
-#table{display:grid;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto auto auto auto auto;gap:8px;padding:8px;min-height:100vh;min-height:100dvh;max-width:1360px;margin:0 auto}
+#table{display:grid;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:8px;padding:8px;width:100%;min-height:100vh;min-height:100dvh;max-width:1360px;margin:0 auto}
 #top{grid-column:1/3;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff4ed;border:1px solid #f3d7c8;border-radius:12px;padding:8px 12px}
 #top button{min-height:36px;padding:0 12px;font-size:14px}
 #rulesBtn{margin-left:auto}
@@ -40,7 +40,7 @@ h4{margin:0 0 8px}
 .seat{background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:10px;font-size:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
 .seat.turn{outline:2px solid #f59f00}
 .seat.me{grid-column:1;grid-row:4;background:#f1f4f9}
-#others{grid-column:1;grid-row:3;display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;align-content:start}
+#others{grid-column:1;grid-row:3;display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;align-content:start;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 #others .seat{padding:8px;gap:3px}
 #others .cd{min-height:16px}
 #othersEmpty{grid-column:1/-1;color:#999;font-size:13px;text-align:center;padding:10px 0}
@@ -58,8 +58,8 @@ h4{margin:0 0 8px}
 #center{grid-column:1;grid-row:2;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;min-height:100px;text-align:center}
 #centerMsg{font-size:17px;font-weight:700}
 #centerSub{font-size:13px;color:#666;white-space:pre-line}
-#hand{display:flex;gap:8px;overflow-x:auto;padding:12px 4px 6px;min-height:104px;align-items:center}
-#hand .card{width:72px;height:102px;cursor:pointer}
+#hand{display:flex;gap:8px;overflow-x:auto;padding:12px 4px 6px;min-height:104px;align-items:center;justify-content:center;-webkit-overflow-scrolling:touch}
+#hand .card{width:clamp(56px,18vw,72px);height:auto;aspect-ratio:72/102;cursor:pointer}
 #hand .card .r{font-size:25px}
 #hand .card .s{font-size:22px}
 #actions{grid-column:1;grid-row:5;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
@@ -88,7 +88,7 @@ h4{margin:0 0 8px}
 #emojiPanel .empty{color:#999;font-size:12px;padding:4px 2px}
 #result{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:40;padding:14px}
 .modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:60;padding:14px}
-.modalBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(520px,94vw);max-height:88vh;max-height:88dvh;overflow:auto;-webkit-overflow-scrolling:touch}
+.modalBox{background:#fff;color:#222;border-radius:14px;padding:clamp(12px,4vw,18px);width:min(520px,calc(100vw - 20px));max-height:88vh;max-height:88dvh;overflow:auto;-webkit-overflow-scrolling:touch}
 .modalHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
 .modalHead h3{margin:0;font-size:20px}
 .modalHead button{min-height:34px;padding:0 10px;font-size:14px}
@@ -102,7 +102,7 @@ h4{margin:0 0 8px}
 .rules ul{margin:0;padding-left:20px}
 .rules li{margin-bottom:7px}
 .rules b{color:#9a3412}
-#resultBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(460px,94vw);max-height:92vh;max-height:92dvh;overflow:auto;-webkit-overflow-scrolling:touch}
+#resultBox{background:#fff;color:#222;border-radius:14px;padding:clamp(12px,4vw,18px);width:min(460px,calc(100vw - 20px));max-height:92vh;max-height:92dvh;overflow:auto;-webkit-overflow-scrolling:touch}
 #resultBox h3{margin:0 0 8px;font-size:22px;text-align:center}
 #resultBox .win{color:#1a7f37}
 #resultBox .lose{color:#c92a2a}
@@ -134,45 +134,58 @@ h4{margin:0 0 8px}
   #side{grid-column:1;grid-row:6;max-height:340px}
 }
 @media(max-width:700px){
-  body{padding-bottom:env(safe-area-inset-bottom)}
-  #lobby{margin:2vh auto;padding:16px;width:94%}
-  #lobby h1{font-size:24px}
-  #lobby .panel.row input{min-width:0}
-  #table{grid-template-columns:minmax(0,1fr);height:auto;min-height:100vh;min-height:100dvh;padding:6px;gap:6px}
+  body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom)}
+  #lobby{margin:clamp(8px,2vh,24px) auto;padding:clamp(12px,4vw,16px);width:calc(100vw - 20px)}
+  #lobby h1{font-size:clamp(21px,6vw,24px)}
+  #lobby .panel.row input{min-width:0;flex:1}
+  #table{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto;height:auto;min-height:100vh;min-height:100dvh;padding:6px;gap:6px}
   #top{padding:6px 8px;gap:6px}
-  #roomInfo{font-size:14px}
-  #gameInfo{font-size:13px;line-height:1.45}
-  #top button{min-height:40px;padding:0 10px}
-  #center{min-height:84px;padding:8px}
-  #centerMsg{font-size:15px}
-  #centerSub{font-size:12px}
-  #others{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;max-height:230px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px;-webkit-overflow-scrolling:touch}
-  #others .seat{padding:6px 8px}
-  .seat{padding:8px;font-size:13px;gap:3px}
-  .seat .nm{font-size:14px}
-  .seat .cd{min-height:16px}
-  .seat .act{min-height:18px;font-size:12px}
-  .tag{font-size:10px;padding:1px 5px;margin-left:3px}
-  #hand{min-height:92px;padding:10px 4px 4px;justify-content:center}
-  #hand .card{width:64px;height:92px}
-  #hand .card .r{font-size:22px}
-  #hand .card .s{font-size:20px}
+  #roomInfo{font-size:clamp(13px,3.8vw,14px)}
+  #gameInfo{font-size:clamp(12px,3.5vw,13px);line-height:1.45}
+  #top button{min-height:38px;padding:0 clamp(8px,2.5vw,10px);font-size:clamp(12px,3.6vw,14px)}
+  #center{min-height:clamp(70px,11dvh,90px);padding:clamp(6px,2vw,8px)}
+  #centerMsg{font-size:clamp(14px,4.2vw,15px)}
+  #centerSub{font-size:clamp(11px,3.4vw,12px)}
+  #others{grid-template-columns:repeat(auto-fill,minmax(min(130px,42vw),1fr));gap:6px;max-height:clamp(150px,30dvh,320px);overflow-y:auto;overscroll-behavior:contain;padding-right:2px;-webkit-overflow-scrolling:touch}
+  #others .seat{padding:clamp(5px,1.8vw,8px)}
+  .seat{padding:clamp(6px,2vw,8px);font-size:clamp(12px,3.4vw,13px);gap:3px}
+  .seat .nm{font-size:clamp(13px,3.8vw,14px)}
+  .seat .cd{min-height:16px;font-size:clamp(11px,3.2vw,13px)}
+  .seat .act{min-height:18px;font-size:clamp(11px,3.2vw,12px)}
+  .tag{font-size:clamp(9px,2.8vw,10px);padding:1px 5px;margin-left:3px}
+  #hand{min-height:clamp(76px,14dvh,96px);padding:clamp(6px,2vw,10px) 4px 4px}
+  #hand .card{width:clamp(52px,17vw,64px)}
+  #hand .card .r{font-size:clamp(19px,5.8vw,22px)}
+  #hand .card .s{font-size:clamp(17px,5.2vw,20px)}
   #actions{gap:6px}
-  #actions button{min-width:76px;padding:0 12px;font-size:15px}
-  #side{max-height:300px}
-  #chatLog{height:170px}
+  #actions button{min-width:clamp(68px,21vw,84px);padding:0 clamp(10px,3vw,14px);font-size:clamp(14px,4vw,15px)}
+  #side{max-height:clamp(210px,36dvh,320px)}
+  #chatLog{height:clamp(110px,20dvh,170px)}
   #chatForm input{font-size:16px;min-height:42px}
   #chatForm button{min-height:42px}
-  #emojiPanel{left:4px;right:4px;max-height:220px}
-  .modalBox{padding:14px}
-  .modalHead h3{font-size:18px}
-  .raiseCustom input{min-width:110px}
+  #emojiPanel{left:4px;right:4px;max-height:min(220px,42dvh)}
+  .modalBox,.rules{font-size:clamp(13px,3.6vw,15px)}
+  .modalHead h3{font-size:clamp(16px,4.6vw,18px)}
+  .raiseCustom input{min-width:0;flex:1}
   .raiseCustom button{min-width:88px}
-  .rules{font-size:14px}
-  #resultBox{padding:14px}
-  #resultBox h3{font-size:20px}
-  #resultBox table{font-size:14px}
+  .rules{font-size:clamp(13px,3.5vw,14px)}
+  #resultBox table{font-size:clamp(12px,3.5vw,14px)}
   #resultBox td{padding:5px 3px}
+  #resultBox h3{font-size:clamp(18px,5vw,20px)}
+}
+@media(max-width:420px){
+  #actions button{flex:1 1 calc(50% - 3px);min-width:0}
+  #others{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tag{margin-left:2px;padding:1px 4px}
+  #resultBox .resCards .card{width:42px;height:60px}
+}
+@media (max-height:520px) and (max-width:700px){
+  #others{max-height:110px}
+  #center{min-height:56px}
+  #hand{min-height:64px;padding-top:4px}
+  #hand .card{width:44px}
+  #side{max-height:150px}
+  #chatLog{height:80px}
 }
 @media (max-height:520px) and (min-width:701px){
   #table{gap:4px;padding:4px}
@@ -490,7 +503,7 @@ function renderActions(r, me){
       h += `<button data-act="call"${mine?'':' disabled'}>${s.seen?'跟注':'暗跟'} ${callCost(r,s)} 分</button>`;
       const cap = r.raise_cap || RAISE_CAP;
       if(r.stake < cap) h += `<button data-act="raiseOpen"${mine?'':' disabled'}>加注…</button>`;
-      const canDarkOpen = (r.round_no || 1) >= 2;
+      const canDarkOpen = (r.round_no || 1) >= 3;
       if(s.seen || canDarkOpen){
         for(const o of r.seats){
           if(o && !o.empty && o.seat!==me && o.alive){
@@ -498,7 +511,7 @@ function renderActions(r, me){
           }
         }
       } else if(mine){
-        h += `<button class="ghost" disabled>暗开需第二轮</button>`;
+        h += `<button class="ghost" disabled>暗开需第三轮</button>`;
       }
       h += `<button class="ghost" data-act="fold"${mine?'':' disabled'}>弃牌</button>`;
     }
@@ -586,7 +599,7 @@ function openRulesModal(){
     `<li><b>看牌</b>：未看牌时按暗注下注；看牌后按明注下注，明注 = 当前暗注 × 2。看牌不消耗行动次数。牌桌会标记「已看牌 / 未看牌」。</li>`+
     `<li><b>跟注</b>：暗跟支付当前暗注，明跟支付当前暗注 × 2，继续游戏。</li>`+
     `<li><b>加注</b>：提高当前暗注档位，可选预设档位（${levels}）或输入自定义金额；必须高于当前暗注，最高封顶 ${cap} 分（明注最高 ${cap*2} 分）。未看牌也可以暗加，暗加同样抬高当前暗注：例如暗加到 2 分后，暗跟最低 2 分、明跟最低 4 分；看牌后加注到 2 分则需支付 4 分。</li>`+
-    `<li><b>比牌 / 暗开</b>：看牌后随时可以比牌；未看牌也可以「暗开」别人，但必须从第 2 轮开始（第一轮不能暗开）。比牌或暗开支付当前暗注 × 2，暗开后会变为已看牌；输家弃牌，赢家继续；牌型完全相同时，发起比牌者判负。</li>`+
+    `<li><b>比牌 / 暗开</b>：看牌后随时可以比牌；未看牌也可以「暗开」别人，但必须从第 3 轮开始（前两轮不能暗开）。比牌或暗开支付当前暗注 × 2；暗开后胜者保持暗牌状态，输家出局；牌型完全相同时，发起比牌者判负。</li>`+
     `<li><b>弃牌</b>：放弃本局，已下注不退。</li>`+
     `<li><b>结算</b>：只剩 1 名未弃牌玩家时，该玩家赢走全部底池；达到回合上限则自动摊牌，牌型最大者获胜。</li>`+
     `</ul>`;
