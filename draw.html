@@ -364,7 +364,7 @@ function render(){
 }
 function renderLobby(){
   const L=state.lobby;
-  setHTML($('roomList'), L.rooms.length ? L.rooms.map(r=>`<div class="room"><b>${esc(r.name)}</b><span>#${r.code} · ${r.count} 人 · ${PHASE[r.phase]||''}</span><button data-code="${r.code}">加入</button></div>`).join('') : '<div class="room"><span>暂无公开房间，自己创建一个吧</span></div>');
+  setHTML($('roomList'), L.rooms.length ? L.rooms.map(r=>`<div class="room"><b>${esc(r.name)}</b><span>#${r.code} · ${r.count} 人 · ${PHASE[r.phase]||''}${r.names&&r.names.length?' · '+r.names.map(n=>esc(n)+'在此').join('、'):''}</span><button data-code="${r.code}">加入</button></div>`).join('') : '<div class="room"><span>暂无公开房间，自己创建一个吧</span></div>');
   $('connTip').textContent = `已连接 · 词库共 ${L.words} 词 / ${L.categories.length} 个分类`;
 }
 $('roomList').onclick = e=>{ const b=e.target.closest('button'); if(b) join(b.dataset.code); };
@@ -461,5 +461,6 @@ let CATS=[];
 resetCanvas();
 connect();
 </script>
+<script src="/presence.js" defer></script>
 </body>
 </html>

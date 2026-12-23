@@ -234,7 +234,10 @@ def state_for(p):
     s = {"type": "state", "now": now, "you": {"cid": p.cid, "name": p.name, "score": p.score},
          "lobby": {
              "rooms": [{"code": r.code, "name": r.name, "count": len(r.players),
-                        "phase": r.phase} for r in rooms.values() if not r.private],
+                        "phase": r.phase,
+                        "names": [x.name for x in r.players.values()
+                                  if x.name in ALLOWED_USERS and x.online]}
+                       for r in rooms.values() if not r.private],
              "categories": CATEGORIES,
              "words": len(WORDS),
          }}
@@ -855,7 +858,8 @@ def ddz_state_for(p):
     s = {"type": "ddz_state", "now": now,
          "you": {"cid": p.cid, "name": p.name},
          "lobby": {"rooms": [{"code": r.code, "name": r.name, "phase": r.phase, "round": r.round,
-                              "count": sum(1 for x in r.seats if x is not None)}
+                              "count": sum(1 for x in r.seats if x is not None),
+                              "names": _room_seat_names(r, ddz_players)}
                              for r in sorted(ddz_rooms.values(), key=lambda x: x.code)]}}
     room = p.room
     if room is None:
@@ -1592,7 +1596,8 @@ def zjh_state_for(p):
          "you": {"cid": p.cid, "name": p.name},
          "lobby": {"rooms": [{"code": r.code, "name": r.name, "phase": r.phase, "round": r.round,
                               "count": sum(1 for x in r.seats if x is not None),
-                              "max": len(r.seats)}
+                              "max": len(r.seats),
+                              "names": _room_seat_names(r, zjh_players)}
                              for r in sorted(zjh_rooms.values(), key=lambda x: x.code)]}}
     room = p.room
     if room is None:
@@ -2185,6 +2190,48 @@ def zjh_ticker():
 
 
 # ---------------------------------------------------------------- HTTP
+def _room_seat_names(room, pmap):
+    names = []
+    for st in getattr(room, "seats", []) or []:
+        if st is None or getattr(st, "bot", False) or getattr(st, "gone", False):
+            continue
+        if st.name not in ALLOWED_USERS:
+            continue
+        pl = pmap.get(st.cid)
+        if pl is not None and getattr(pl, "online", False):
+            names.append(st.name)
+    return names
+
+
+def presence_snapshot():
+    locs = {name: [] for name in ALLOWED_USERS}
+
+    def add(module_id, module_name, pl):
+        name = getattr(pl, "name", "")
+        if name not in locs or not getattr(pl, "online", False):
+            return
+        room = getattr(pl, "room", None)
+        code = getattr(room, "code", "") if room is not None else ""
+        rname = getattr(room, "name", "") if room is not None else ""
+        item = {"module_id": module_id, "module": module_name,
+                "room_code": code, "room_name": rname or "大厅"}
+        if item not in locs[name]:
+            locs[name].append(item)
+
+    for pl in list(players.values()):
+        add("draw", "你画我猜", pl)
+    for pl in list(ddz_players.values()):
+        add("ddz", "斗地主", pl)
+    for pl in list(zjh_players.values()):
+        add("zjh", "炸金花", pl)
+    out = []
+    for name in ALLOWED_USERS:
+        items = locs[name]
+        out.append({"name": name, "online": bool(items), "locations": items,
+                    "text": name + ("在此" if items else "离线")})
+    return out
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -2227,10 +2274,10 @@ class Handler(BaseHTTPRequestHandler):
     def _auth_user(self):
         return auth_user_from_token(self._cookie(AUTH_COOKIE))
 
-    def _file(self, name):
+    def _file(self, name, ctype="text/html; charset=utf-8"):
         try:
             with open(os.path.join(HERE, name), "rb") as f:
-                self._send(f.read(), "text/html; charset=utf-8")
+                self._send(f.read(), ctype)
         except FileNotFoundError:
             self._json({"error": "%s 缺失" % name}, 500)
 
@@ -2241,6 +2288,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if u.path == "/logout":
             self._redirect("/login", [("Set-Cookie", "%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" % AUTH_COOKIE)])
+            return
+        if u.path == "/presence.js":
+            self._file("presence.js", "application/javascript; charset=utf-8")
             return
         if self._auth_user() is None:
             if u.path in ("/", "/index.html", "/draw", "/draw.html", "/ddz", "/ddz.html",
@@ -2266,6 +2316,10 @@ class Handler(BaseHTTPRequestHandler):
             self._zjh_sse((parse_qs(u.query).get("cid") or [""])[0])
         elif u.path == "/api/ddz/ai":
             self._json(ddz_ai.public_config())
+        elif u.path == "/api/presence":
+            with LOCK:
+                data = {"ok": True, "users": presence_snapshot()}
+            self._json(data)
         elif u.path == "/health":
             with LOCK:
                 self._json({"ok": True, "players": len(players), "rooms": len(rooms),

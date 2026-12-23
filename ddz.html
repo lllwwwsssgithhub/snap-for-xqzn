@@ -433,7 +433,7 @@ async function uploadStickers(files){
 /* ---------- 大厅 ---------- */
 function renderLobby(){
   const L = state.lobby;
-  setHTML($('roomList'), L.rooms.length ? L.rooms.map(r=>`<div class="room"><b>${esc(r.name)}</b><span>#${r.code} · ${r.count}/3 人 · ${PHASE[r.phase]||''}${r.round?' · 第 '+r.round+' 局':''}</span><button data-code="${r.code}"${r.count>=3?' disabled':''}>${r.count>=3?'已满':'加入'}</button></div>`).join('') : '<div class="room"><span>暂无房间，自己创建一个吧</span></div>');
+  setHTML($('roomList'), L.rooms.length ? L.rooms.map(r=>`<div class="room"><b>${esc(r.name)}</b><span>#${r.code} · ${r.count}/3 人 · ${PHASE[r.phase]||''}${r.round?' · 第 '+r.round+' 局':''}${r.names&&r.names.length?' · '+r.names.map(n=>esc(n)+'在此').join('、'):''}</span><button data-code="${r.code}"${r.count>=3?' disabled':''}>${r.count>=3?'已满':'加入'}</button></div>`).join('') : '<div class="room"><span>暂无房间，自己创建一个吧</span></div>');
   $('connTip').textContent = '已连接 · 房间号发给朋友即可入座';
 }
 $('roomList').onclick = e=>{ const b=e.target.closest('button'); if(b && !b.disabled) join(b.dataset.code); };
@@ -630,5 +630,6 @@ setInterval(tick,200);
 loadAICfg();
 connect();
 </script>
+<script src="/presence.js" defer></script>
 </body>
 </html>
