@@ -337,11 +337,14 @@ class Game:
             agg and agg["seat"] != seat and self.alive[agg["seat"]]
             and not agg["seen"] and agg["stake"] >= 4
         )
+        # 高注且仍有对手未看牌：对方底牌只是随机牌，不能按强牌吓退自己
+        dark_high = stake >= 16 and any(not self.seen[i] for i in others)
+        dark_pressure = blind_pressure or dark_high
         if not self.seen[seat]:
             # 暗牌阶段不能读取牌力：只根据公开信息（注额、轮次、人数）和随机风格行动
             nxt = self.next_raise()
-            if blind_pressure:
-                # 面对暗牌高加：混合暗再加、暗跟、看牌和弃牌，避免被高注轻易诈走
+            if dark_pressure:
+                # 面对暗牌高注：混合暗再加、暗跟和看牌，避免被高注轻易诈走
                 r = self.rng.random()
                 bluff_raise = (0.10 if stake <= 8 else 0.06) * style["blind_raise"]
                 if nxt and stake < RAISE_CAP and r < bluff_raise:
@@ -349,13 +352,20 @@ class Game:
                 defend_call = (0.34 if alive_n <= 4 else 0.22) * style["blind_call"]
                 if stake >= 16:
                     defend_call *= 0.55
+                if dark_high:
+                    # 高注对手未看牌时，暗跟的底池赔率通常不差，提高继续意愿
+                    defend_call = max(defend_call, (0.34 if alive_n <= 4 else 0.24) * style["blind_call"])
                 if r < bluff_raise + defend_call:
                     return ("call", None)
-                look_p = min(0.75, 0.25 + (rnd - 1) * 0.1) * style["look"]
-                if self.rng.random() < look_p:
+                if dark_high:
+                    # 高注面对暗牌不直接盲弃：先看牌，再按明牌胜率决定跟或弃
                     self.seen[seat] = True
                 else:
-                    return ("fold", None)
+                    look_p = min(0.75, 0.25 + (rnd - 1) * 0.1) * style["look"]
+                    if self.rng.random() < look_p:
+                        self.seen[seat] = True
+                    else:
+                        return ("fold", None)
             else:
                 if stake <= 2:
                     look_p = 0.03 + (rnd - 1) * 0.03
@@ -385,8 +395,8 @@ class Game:
         req = pot_odds * style["call_lo"]
         avail = [v for v in RAISE_LEVELS if v > self.stake]
         edge = p_win * alive_n
-        if blind_pressure:
-            # 面对暗牌高加时放宽抓诈唬范围，避免“高加必弃”
+        if dark_pressure:
+            # 面对未看牌对手的高注时放宽抓诈唬范围，避免“高注必弃”
             req *= 0.78
             if p_one >= 0.42 and self.rng.random() < 0.32 * style["blind_call"]:
                 return ("call", None)
