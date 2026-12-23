@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>炸金花 · 局域网版</title>
+<style>
+*{box-sizing:border-box}
+html{background:#fff}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;color:#212529;-webkit-tap-highlight-color:transparent}
+.hidden{display:none!important}
+button{cursor:pointer;border:0;border-radius:10px;padding:0 16px;min-height:44px;font-size:16px;background:#c2410c;color:#fff}
+button.ghost{background:#e9edf5;color:#212529;border:1px solid #c6cddb}
+button.ghost:disabled{opacity:.5;border-color:#d8dde8}
+button.warn{background:#f08c00}
+button:disabled{opacity:.4;cursor:not-allowed}
+input{padding:10px 12px;border:1px solid #ccd1dd;border-radius:10px;font-size:16px;background:#fff;color:#222;min-height:44px}
+h4{margin:0 0 8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#000c;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw;text-align:center}
+#toast.show{opacity:.95}
+#lobby{max-width:480px;margin:4vh auto;padding:20px;background:#fff;color:#222;border-radius:14px;box-shadow:0 4px 20px #0003;width:94%}
+#lobby h1{margin:0 0 4px;font-size:28px;color:#c2410c}
+#lobby .tip{color:#777;font-size:13px;margin:0 0 14px}
+#lobby input[type=text]{width:100%}
+#lobby a{color:#4f7cff;font-size:14px}
+#lobby .panel{border:1px solid #e6e9f2;border-radius:10px;padding:12px;margin-top:12px}
+.room{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed #e6e9f2;font-size:14px;color:#222}
+.room:last-child{border:0}
+.room b{flex:1}
+.room span{color:#888;font-size:13px}
+#connTip{color:#999;font-size:12px;margin:12px 0 6px}
+#table{display:grid;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto auto auto auto auto;gap:8px;padding:8px;min-height:100vh;max-width:1360px;margin:0 auto}
+#top{grid-column:1/3;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff4ed;border:1px solid #f3d7c8;border-radius:12px;padding:8px 12px}
+#roomInfo{font-weight:700}
+#gameInfo{font-size:14px;color:#9a3412}
+.seat{background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:10px;font-size:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
+.seat.turn{outline:2px solid #f59f00}
+.seat.me{grid-column:1;grid-row:4;background:#f1f4f9}
+#others{grid-column:1;grid-row:3;display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;align-content:start}
+#others .seat{padding:8px;gap:3px}
+#others .cd{min-height:16px}
+#othersEmpty{grid-column:1/-1;color:#999;font-size:13px;text-align:center;padding:10px 0}
+.seat .nm{font-weight:700;font-size:15px;word-break:break-all}
+.seat .sc{opacity:.9}
+.tag{font-style:normal;font-size:11px;padding:1px 6px;border-radius:6px;background:#ffd43b;color:#664d00;margin-left:4px}
+.tag.bot{background:#adb5bd;color:#fff}
+.tag.off{background:#868e96;color:#fff}
+.tag.ok{background:#51cf66;color:#fff}
+.tag.seen{background:#845ef7;color:#fff}
+.tag.dark{background:#dee2e6;color:#343a40}
+.tag.fold{background:#495057;color:#fff}
+.seat .cd{font-size:13px;color:#d9480f;min-height:18px;font-weight:700}
+.seat .act{font-size:13px;opacity:.9;min-height:20px}
+#center{grid-column:1;grid-row:2;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;min-height:100px;text-align:center}
+#centerMsg{font-size:17px;font-weight:700}
+#centerSub{font-size:13px;color:#666;white-space:pre-line}
+#hand{display:flex;gap:8px;overflow-x:auto;padding:12px 4px 6px;min-height:104px;align-items:center}
+#hand .card{width:72px;height:102px;cursor:pointer}
+#hand .card .r{font-size:25px}
+#hand .card .s{font-size:22px}
+#actions{grid-column:1;grid-row:5;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#actions button{min-width:84px}
+#side{grid-column:2;grid-row:2/6;display:flex;flex-direction:column;min-height:0}
+#chat{flex:1;display:flex;flex-direction:column;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px;min-height:0;position:relative}
+#chatLog{flex:1;overflow:auto;font-size:14px;min-height:80px}
+.msg{padding:4px 6px;border-radius:6px;margin-bottom:3px;word-break:break-word}
+.msg.sys{color:#868e96;font-size:12px;text-align:center}
+.msg.user b{color:#b45309;margin-right:6px}
+.msg.mine{background:#e2ebff}
+.msg.sticker img{max-width:110px;max-height:110px;display:block;margin-top:3px;border-radius:6px}
+#chatForm{display:flex;gap:6px;margin-top:8px}
+#chatForm input{flex:1;min-width:0;min-height:38px;padding:6px 10px;font-size:14px}
+#chatForm button{min-height:38px;padding:0 10px;font-size:14px}
+#emojiBtn{padding:0 8px}
+#emojiPanel{position:absolute;left:8px;right:8px;bottom:56px;max-height:260px;overflow:auto;background:#fff;color:#222;border-radius:10px;box-shadow:0 4px 16px #0006;padding:8px;z-index:20}
+#emojiPanel h5{margin:6px 0 4px;font-size:12px;color:#888;font-weight:400}
+#emojiPanel h5:first-child{margin-top:0}
+#emojiPanel .emHead{display:flex;align-items:center;justify-content:space-between}
+#emojiPanel .emHead h5{margin:0}
+#emojiPanel .emAdd{min-height:0;padding:3px 8px;font-size:12px;border-radius:6px}
+#emojiPanel .em{display:inline-block;font-size:22px;padding:3px 5px;cursor:pointer;border-radius:6px}
+#emojiPanel .em:hover,#emojiPanel .stk:hover{background:#eef1f7}
+#emojiPanel .stk{width:60px;height:60px;object-fit:contain;margin:3px;cursor:pointer;vertical-align:middle;border-radius:6px}
+#emojiPanel .empty{color:#999;font-size:12px;padding:4px 2px}
+#result{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:40;padding:14px}
+.modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:60;padding:14px}
+.modalBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(520px,94vw);max-height:88vh;overflow:auto}
+.modalHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.modalHead h3{margin:0;font-size:20px}
+.modalHead button{min-height:34px;padding:0 10px;font-size:14px}
+.modalTip{font-size:13px;color:#666;margin:8px 0}
+.raisePresets{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.raisePresets button{min-width:70px;padding:0 10px;font-size:14px}
+.raiseCustom{display:flex;gap:8px;align-items:center;margin-top:12px}
+.raiseCustom input{flex:1;min-width:0}
+.raiseCustom button{min-width:96px}
+.rules{font-size:15px;line-height:1.75}
+.rules ul{margin:0;padding-left:20px}
+.rules li{margin-bottom:7px}
+.rules b{color:#9a3412}
+#resultBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(460px,94vw);max-height:92vh;overflow:auto}
+#resultBox h3{margin:0 0 8px;font-size:22px;text-align:center}
+#resultBox .win{color:#1a7f37}
+#resultBox .lose{color:#c92a2a}
+#resultBox .reason{text-align:center;color:#666;font-size:13px;margin-bottom:8px}
+#resultBox table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}
+#resultBox td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:middle}
+#resultBox .plus{color:#1a7f37}
+#resultBox .minus{color:#c92a2a}
+#resultBox .btns{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+#resultBox .resHand{margin:8px 0}
+#resultBox .resWho{font-size:13px;color:#495057;margin-bottom:4px;font-weight:700}
+#resultBox .resCards{display:flex;gap:5px}
+#resultBox .resCards .card{width:48px;height:68px}
+#resultBox .resCards .card .r{font-size:17px}
+#resultBox .resCards .card .s{font-size:15px}
+.card{position:relative;width:52px;height:74px;border-radius:8px;background:#fff;border:1px solid #b9c0cc;box-shadow:0 1px 3px #0003;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:700;user-select:none;flex:0 0 auto;color:#212529}
+.card.red{color:#e03131}
+.card.blk{color:#212529}
+.card .r{font-size:19px;line-height:1}
+.card .s{font-size:16px;line-height:1;font-style:normal}
+.card.back{background:repeating-linear-gradient(45deg,#7c3aed,#7c3aed 6px,#6d28d9 6px,#6d28d9 12px);border:2px solid #fff;box-shadow:0 0 0 1px #7c3aed,0 1px 3px #0003}
+@media(max-width:960px){
+  #table{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
+  #top{grid-column:1}
+  #center{grid-column:1;grid-row:2}
+  #others{grid-column:1;grid-row:3}
+  .seat.me{grid-column:1;grid-row:4}
+  #actions{grid-column:1;grid-row:5}
+  #side{grid-column:1;grid-row:6;max-height:340px}
+}
+@media(max-width:700px){
+  #table{grid-template-columns:minmax(0,1fr);height:auto;min-height:100vh}
+  #others{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+  #hand .card{width:62px;height:88px}
+}
+@media (max-height:520px) and (min-width:701px){
+  #table{gap:4px;padding:4px}
+  #top{padding:4px 10px}
+  .seat{padding:6px;gap:2px;font-size:13px}
+  #center{min-height:64px;padding:6px}
+  #hand{padding:6px 4px;min-height:72px}
+  #hand .card{width:48px;height:68px}
+  #actions button{min-height:40px}
+  #chat{padding:6px}
+  #chatLog{font-size:13px}
+}
+@media (max-height:520px) and (min-width:701px) and (max-width:960px){
+  #side{max-height:150px}
+}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+
+<div id="lobby">
+  <h1>炸金花</h1>
+  <p class="tip">2-10 人联机 · 底注 1 分 · 看牌、跟注、加注、比牌、弃牌</p>
+  <input id="nameInput" type="text" maxlength="12" placeholder="你的昵称">
+  <div class="panel"><h4>房间</h4><div id="roomList"></div></div>
+  <div class="panel row">
+    <input id="codeInput" type="text" maxlength="4" placeholder="房间号（4 位）" style="flex:1">
+    <button id="joinCodeBtn">加入</button>
+  </div>
+  <div class="panel row">
+    <input id="newRoomName" type="text" maxlength="16" placeholder="新房间名（可不填）" style="flex:1">
+    <button id="createBtn">创建房间</button>
+  </div>
+  <p id="connTip">正在连接服务器…</p>
+  <button id="lobbyRulesBtn" class="ghost">查看规则</button>
+  <a href="/" style="margin-left:10px">← 返回游戏选择</a>
+</div>
+
+<div id="table" class="hidden">
+  <div id="top">
+    <span id="roomInfo"></span>
+    <span id="gameInfo"></span>
+    <button id="rulesBtn" class="ghost" style="margin-left:auto;min-height:34px;padding:0 12px;font-size:14px">规则</button>
+  </div>
+  <div id="center"><div id="centerMsg"></div><div id="centerSub"></div></div>
+  <div id="others"><div id="othersEmpty" class="hidden">等待其他玩家加入（最多 10 人）</div></div>
+  <div id="me" class="seat me">
+    <div id="meInfo"></div>
+    <div id="hand"></div>
+  </div>
+  <div id="actions"></div>
+  <div id="side">
+    <div id="chat">
+      <div id="chatLog"></div>
+      <div id="emojiPanel" class="hidden"></div>
+      <input type="file" id="stickerFile" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+      <form id="chatForm"><button type="button" id="emojiBtn" class="ghost">表情</button><input id="chatInput" type="text" maxlength="100" autocomplete="off" placeholder="说点什么…"><button>发送</button></form>
+    </div>
+  </div>
+</div>
+
+<div id="result" class="hidden"><div id="resultBox"></div></div>
+
+<div id="raiseModal" class="modal hidden"><div class="modalBox">
+  <div class="modalHead"><h3 id="raiseTitle">加注</h3><button class="ghost" data-close="raiseModal">关闭</button></div>
+  <div id="raiseInfo" class="modalTip"></div>
+  <div id="raisePresets" class="raisePresets"></div>
+  <div class="raiseCustom">
+    <input id="raiseInput" type="number" min="2" step="1" inputmode="numeric" placeholder="自定义加注额">
+    <button id="raiseSubmitBtn">确认加注</button>
+  </div>
+  <div id="raiseHint" class="modalTip"></div>
+</div></div>
+
+<div id="rulesModal" class="modal hidden"><div class="modalBox">
+  <div class="modalHead"><h3>炸金花规则</h3><button class="ghost" data-close="rulesModal">关闭</button></div>
+  <div id="rulesBody" class="rules"></div>
+</div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RT = {2:'2',3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'J',12:'Q',13:'K',14:'A'};
+const SU = ['♠','♥','♣','♦'];
+const PHASE = {waiting:'等待玩家', playing:'对局中', over:'结算'};
+const RAISE_LEVELS = [2,4,8,16,32];
+const RAISE_CAP = RAISE_LEVELS[RAISE_LEVELS.length-1];
+
+let cid = sessionStorage.getItem('zjh_cid');
+if(!cid){ cid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('zjh_cid', cid); }
+let state = null, clockOffset = 0, chain = Promise.resolve();
+let curRoom = null, stickers = [];
+
+$('nameInput').value = localStorage.getItem('zjh_name') || '';
+
+function toast(t){ const d=$('toast'); d.textContent=t; d.classList.add('show'); clearTimeout(d._t); d._t=setTimeout(()=>d.classList.remove('show'),2200); }
+function setHTML(el, html){ if(el._h !== html){ el._h = html; el.innerHTML = html; } }
+function show(id){ $('lobby').classList.toggle('hidden', id!=='lobby'); $('table').classList.toggle('hidden', id!=='table'); }
+const rankOf = c => (c>>2)+2;
+
+function cardHTML(c, cls){
+  const r = rankOf(c), s = c%4, red = (s===1||s===3);
+  return `<div class="card ${red?'red':'blk'}${cls||''}" data-c="${c}"><b class="r">${RT[r]}</b><i class="s">${SU[s]}</i></div>`;
+}
+const cardsHTML = (list, cls) => (list||[]).map(c=>cardHTML(c, cls)).join('');
+const backHTML = () => '<div class="card back"></div>';
+
+function post(type, data){
+  chain = chain.then(() => fetch('/api/zjh/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({cid,type},data||{}))}))
+    .then(r=>r.json()).then(j=>{ if(!j.ok && j.error) toast(j.error); return j; })
+    .catch(()=>{ toast('网络异常，正在重连…'); });
+  return chain;
+}
+function connect(){
+  const es = new EventSource('/api/zjh/events?cid=' + encodeURIComponent(cid));
+  es.onopen = () => { $('connTip').textContent = '已连接'; $('chatLog').innerHTML = ''; };
+  es.onerror = () => { $('connTip').textContent = '连接中断，正在重连…'; };
+  es.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if(m.type==='zjh_state'){ state=m; clockOffset=m.now-Date.now(); render(); }
+    else if(m.type==='chat') addChat(m);
+    else if(m.type==='stickers'){ stickers=m.stickers||[]; if(!$('emojiPanel').classList.contains('hidden')) renderEmoji(); }
+  };
+}
+
+/* ---------- 聊天与表情包 ---------- */
+function addChat(m){
+  const d=document.createElement('div');
+  d.className='msg '+m.kind+(m.cid===cid?' mine':'');
+  if(m.kind==='user') d.innerHTML='<b>'+esc(m.name)+'</b>'+esc(m.text);
+  else if(m.kind==='sticker') d.innerHTML='<b>'+esc(m.name)+'</b><img src="'+esc(m.url)+'" loading="lazy">';
+  else d.textContent=m.text;
+  $('chatLog').appendChild(d); $('chatLog').scrollTop=1e9;
+}
+$('chatForm').onsubmit = e=>{
+  e.preventDefault();
+  const t=$('chatInput').value.trim(); if(!t) return;
+  $('chatInput').value=''; post('zjh_chat',{text:t});
+};
+const EMOJIS = Array.from('😂🤣😅😊😁😉😍🥰😘😎🤔😏🙄😒😢😭😤😡🥺😳🤯🥳🤗🤭🤫😴🤤😷🤒🤕👍👎👏🙌🤝🙏💪👌🤞🫡🤙👀💯🔥✨🎉🎊❤💔💢💥💦💨⭐🌙🍀🍎🍔🍟🍕🍜🍰🍺🎁🎈🚀🚗🏠🐶🐱🐼🐸🍓');
+function renderEmoji(){
+  let h = '<div class="emHead"><h5>表情包</h5><button type="button" class="emAdd">＋ 添加图片</button></div><div>';
+  h += stickers.length ? stickers.map(s=>`<img class="stk" src="${esc(s.url)}" title="${esc(s.name)}" loading="lazy">`).join('') : '<div class="empty">表情包目录里还没有图片</div>';
+  h += '</div><h5>表情</h5><div>'+EMOJIS.map(e=>`<span class="em">${e}</span>`).join('')+'</div>';
+  $('emojiPanel').innerHTML = h;
+}
+$('emojiBtn').onclick = ()=>{
+  const p=$('emojiPanel'); p.classList.toggle('hidden');
+  if(p.classList.contains('hidden')) return;
+  renderEmoji();
+  fetch('/api/stickers').then(r=>r.json()).then(j=>{ stickers=j.stickers||[]; renderEmoji(); }).catch(()=>{});
+};
+$('emojiPanel').onclick = e=>{
+  if(e.target.closest('.emAdd')){ $('stickerFile').click(); return; }
+  if(e.target.classList.contains('em')){ const i=$('chatInput'); i.value+=e.target.textContent; i.focus(); }
+  else if(e.target.classList.contains('stk')){ post('zjh_sticker',{name:e.target.title}); $('emojiPanel').classList.add('hidden'); }
+};
+$('stickerFile').onchange = e=>{
+  const files=[...e.target.files]; e.target.value='';
+  if(files.length) uploadStickers(files);
+};
+async function uploadStickers(files){
+  let ok=0, fail=0, lastErr='';
+  for(const f of files){
+    try{
+      const r = await fetch('/api/stickers/upload?name='+encodeURIComponent(f.name), {method:'POST', headers:{'Content-Type': f.type||'application/octet-stream'}, body: f});
+      const j = await r.json();
+      if(j && j.ok) ok++; else { fail++; lastErr = (j && j.error) || '上传失败'; }
+    }catch(_){ fail++; lastErr = '网络异常'; }
+  }
+  if(fail) toast(fail+' 张上传失败：'+lastErr); else if(ok) toast('已添加 '+ok+' 张表情包');
+  fetch('/api/stickers').then(r=>r.json()).then(j=>{ stickers=j.stickers||[]; renderEmoji(); }).catch(()=>{});
+}
+
+/* ---------- 大厅 ---------- */
+function renderLobby(){
+  const L = state.lobby;
+  setHTML($('roomList'), L.rooms.length ? L.rooms.map(r=>`<div class="room"><b>${esc(r.name)}</b><span>#${r.code} · ${r.count}/${r.max||10} 人 · ${PHASE[r.phase]||''}${r.round?' · 第 '+r.round+' 局':''}</span><button data-code="${r.code}"${r.count>=(r.max||10)?' disabled':''}>${r.count>=(r.max||10)?'已满':'加入'}</button></div>`).join('') : '<div class="room"><span>暂无房间，自己创建一个吧</span></div>');
+  $('connTip').textContent = '已连接 · 房间号发给朋友即可入座';
+}
+$('roomList').onclick = e=>{ const b=e.target.closest('button'); if(b && !b.disabled) join(b.dataset.code); };
+function join(code){
+  const name=$('nameInput').value.trim();
+  if(!name){ toast('先填个昵称'); $('nameInput').focus(); return; }
+  localStorage.setItem('zjh_name', name);
+  post('zjh_join',{name, room:code});
+}
+$('joinCodeBtn').onclick = ()=>{ const c=$('codeInput').value.trim(); if(c) join(c); else toast('输入 4 位房间号'); };
+$('createBtn').onclick = ()=>{
+  const name=$('nameInput').value.trim();
+  if(!name){ toast('先填个昵称'); $('nameInput').focus(); return; }
+  localStorage.setItem('zjh_name', name);
+  post('zjh_create',{name, room_name:$('newRoomName').value.trim()});
+};
+
+/* ---------- 牌桌 ---------- */
+function lastText(s, r){
+  const l = s.last; if(!l) return '';
+  if(l.type==='look') return '已看牌';
+  if(l.type==='call') return (l.seen ? '跟注 ' : '暗跟 ') + l.amount + ' 分';
+  if(l.type==='raise') return (l.seen ? '加注到 ' : '暗加到 ') + l.stake + '（下注 ' + l.amount + ' 分）';
+  if(l.type==='fold') return '弃牌';
+  if(l.type==='out') return '比牌输';
+  if(l.type==='compare'){
+    const o = l.seat===s.seat ? l.target : (l.target===s.seat ? l.seat : -1);
+    const who = o>=0 && r.seats[o] && !r.seats[o].empty ? r.seats[o].name : '对手';
+    const win = l.winner===s.seat;
+    return (l.seat===s.seat ? ('与 ' + who + ' 比牌 ') : ('被 ' + who + ' 比牌 ')) + (win ? '胜' : '负');
+  }
+  return '';
+}
+function seatHTML(s, r, idx){
+  const cd = `<div class="cd" id="cd${idx}"></div>`;
+  if(!s || s.empty) return `<div class="nm" style="opacity:.6">空座位</div><div class="sc">等待玩家加入…</div>${cd}<div class="act"></div>`;
+  const tags =
+    (s.bot?'<i class="tag bot">电脑</i>':'') +
+    (!s.bot&&s.gone?'<i class="tag off">已离开</i>':'') +
+    (!s.bot&&!s.gone&&s.manual_auto?'<i class="tag bot">托管</i>':'') +
+    (!s.bot&&!s.gone&&!s.online&&!s.manual_auto?'<i class="tag off">离线</i>':'') +
+    (r.phase==='playing' && !s.alive ? '<i class="tag fold">已弃牌</i>' : '') +
+    (r.phase==='playing' && s.alive && s.seen ? '<i class="tag seen">已看牌</i>' : '') +
+    (r.phase==='playing' && s.alive && !s.seen ? '<i class="tag dark">未看牌</i>' : '') +
+    (r.phase==='over' && (s.again||s.bot) ? '<i class="tag ok">已准备</i>' : '');
+  const rm = s.bot && (r.phase==='waiting'||r.phase==='over') ? `<button class="ghost" data-act="rmbot" data-seat="${s.seat}">移除</button>` : '';
+  const status = s.alive ? '' : (r.phase==='playing' ? ' · 已弃牌' : '');
+  return `<div class="nm">${esc(s.name)}${tags}</div>`+
+    `<div class="sc">积分 ${s.score}${status}</div>${cd}<div class="act">${esc(lastText(s,r))}</div>`+
+    (rm ? `<div>${rm}</div>` : '');
+}
+
+function render(){
+  if(!state) return;
+  if(!state.room){
+    if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; $('emojiPanel').classList.add('hidden'); }
+    show('lobby'); renderLobby(); $('result').classList.add('hidden'); return;
+  }
+  curRoom = state.room.code;
+  show('table');
+  const r = state.room, me = r.you_seat;
+  const seats = r.seats;
+  const occ = r.occupied != null ? r.occupied : seats.filter(s=>s&&!s.empty).length;
+  const maxP = r.max_players || seats.length;
+  $('roomInfo').textContent = `${r.name} #${r.code} · ${occ}/${maxP} 人 · 第 ${r.round} 局 · ${PHASE[r.phase]||''}`;
+  $('gameInfo').textContent = r.phase==='playing'
+    ? `底池 ${r.pot} 分 · 当前注 ${r.stake} 分（明跟 ${r.stake} / 暗跟 ${Math.max(1,Math.ceil(r.stake/2))}）`
+    : (r.phase==='over' && r.result ? `底池 ${r.result.pot} 分` : '');
+  const others = seats.filter(s=>s && !s.empty && s.seat!==me);
+  setHTML($('others'), others.length
+    ? others.map(s=>`<div class="seat${r.turn===s.seat?' turn':''}">${seatHTML(s, r, s.seat)}</div>`).join('')
+    : '<div id="othersEmpty">等待其他玩家加入（最多 10 人）</div>');
+  setHTML($('meInfo'), seatHTML(seats[me], r, me).replace(/<div class="cd"[\s\S]*<\/div>$/,''));
+  $('me').classList.toggle('turn', r.turn===me);
+
+  // 中央信息
+  let msg = '', sub = '';
+  if(r.phase==='waiting'){
+    msg = `等待玩家入座（${occ}/${maxP}）`;
+    if(r.start_in) sub = Math.ceil(r.start_in/1000) + ' 秒后发牌';
+  } else if(r.phase==='playing'){
+    const cur = seats[r.turn];
+    if(r.turn===me){
+      msg = r.seen ? '轮到你行动' : '轮到你行动（未看牌）';
+    } else {
+      msg = cur && !cur.empty ? `等待 ${cur.name} 行动` : '';
+    }
+    const logs = (r.log||[]).slice(-3).join('\n');
+    sub = logs;
+  } else {
+    msg = '本局结束';
+    sub = r.result ? r.result.reason : '';
+  }
+  setHTML($('centerMsg'), msg);
+  setHTML($('centerSub'), sub);
+
+  // 自己的手牌：未看牌显示牌背
+  const reveal = r.phase==='over' || r.seen;
+  const hand = (r.hand||[]).slice().sort((a,b)=> rankOf(b)-rankOf(a) || (a%4)-(b%4));
+  if(r.phase==='waiting' || !hand.length) setHTML($('hand'), '');
+  else if(!reveal) setHTML($('hand'), backHTML()+backHTML()+backHTML());
+  else setHTML($('hand'), cardsHTML(hand));
+  if(r.seen && r.hand_text) setHTML($('meInfo'), $('meInfo').innerHTML + `<div class="sc">牌型：${esc(r.hand_text)}</div>`);
+
+  renderActions(r, me);
+  renderResult(r, me);
+  tick();
+}
+
+function autoBtnHTML(r, me){
+  const s = r.seats[me];
+  if(!s || s.empty || s.bot) return '';
+  return `<button class="ghost" data-act="auto">${s.manual_auto?'取消托管':'托管'}</button>`;
+}
+function callCost(r, s){
+  return s && s.seen ? r.stake : Math.max(1, Math.ceil(r.stake/2));
+}
+function nextRaise(stake){
+  for(const v of RAISE_LEVELS) if(v>stake) return v;
+  return null;
+}
+function renderActions(r, me){
+  const s = r.seats[me];
+  const mine = !!s && !s.empty && r.turn===me && s.alive && !s.folded;
+  const occ = r.seats.filter(x=>x && !x.empty).length;
+  const maxP = r.max_players || r.seats.length;
+  const tg = autoBtnHTML(r, me);
+  let h = '';
+  if(r.phase==='waiting'){
+    h = `<button data-act="addbot"${occ<maxP?'':' disabled'}>添加电脑</button>`+
+        `<button data-act="start"${occ>=2 && !r.start_in?'':' disabled'}>${r.start_in?'即将开始':'开始游戏'}</button>`+
+        tg + `<button class="ghost" data-act="leave">离开房间</button>`;
+  } else if(r.phase==='playing'){
+    if(mine && s){
+      if(!s.seen) h += `<button class="warn" data-act="look">看牌</button>`;
+      h += `<button data-act="call"${mine?'':' disabled'}>${s.seen?'跟注':'暗跟'} ${callCost(r,s)} 分</button>`;
+      const cap = r.raise_cap || RAISE_CAP;
+      if(r.stake < cap) h += `<button data-act="raiseOpen"${mine?'':' disabled'}>加注…</button>`;
+      if(s.seen){
+        for(const o of r.seats){
+          if(o && !o.empty && o.seat!==me && o.alive){
+            h += `<button class="warn" data-act="compare" data-target="${o.seat}"${mine?'':' disabled'}>比牌 ${esc(o.name)}（${r.stake*2} 分）</button>`;
+          }
+        }
+      }
+      h += `<button class="ghost" data-act="fold"${mine?'':' disabled'}>弃牌</button>`;
+    }
+    h += tg + `<button class="ghost" data-act="leave">离开房间</button>`;
+  } else {
+    h = `<button data-act="again"${s&&s.again?' disabled':''}>${s&&s.again?'已准备':'再来一局'}</button>`+
+        (occ<maxP?'<button class="ghost" data-act="addbot">添加电脑</button>':'')+
+        tg + `<button class="ghost" data-act="leave">离开房间</button>`;
+  }
+  setHTML($('actions'), h);
+}
+
+function renderResult(r, me){
+  const box = $('result');
+  if(r.phase!=='over' || !r.result){ box.classList.add('hidden'); return; }
+  const res = r.result;
+  const iWin = res.winner===me;
+  const occupied = r.seats.filter(s=>s && !s.empty);
+  const maxP = r.max_players || r.seats.length;
+  const rows = occupied.map(s=>{
+    const i = s.seat;
+    const d = res.deltas[i] || 0;
+    const rm = s.bot ? `<button class="ghost" data-act="rmbot" data-seat="${i}" style="min-height:30px;padding:0 8px;font-size:12px">移除</button>` : '';
+    return `<tr><td>${esc(s.name)}${i===res.winner?' 🏆':''}${rm}</td><td class="${d>=0?'plus':'minus'}">${d>=0?'+':''}${d}</td><td style="text-align:right">${s.score}</td></tr>`;
+  }).join('');
+  const handsHTML = occupied.map(s=>{
+    const i = s.seat;
+    const h = (res.hands||[])[i];
+    if(!h || !h.length) return '';
+    return `<div class="resHand"><div class="resWho">${esc(s.name)}${i===res.winner?'（赢家）':''} · ${esc((res.types||[])[i]||'')}</div><div class="resCards">${cardsHTML(h)}</div></div>`;
+  }).join('');
+  setHTML($('resultBox'),
+    `<h3 class="${iWin?'win':'lose'}">${iWin?'你赢了':'你输了'} · ${esc((r.seats[res.winner]||{}).name||'')} 获胜</h3>`+
+    `<div class="reason">${esc(res.reason)} · 底池 ${res.pot} 分</div>`+
+    `<table>${rows}</table>`+
+    handsHTML+
+    `<div class="btns"><button data-act="again"${r.seats[me]&&r.seats[me].again?' disabled':''}>${r.seats[me]&&r.seats[me].again?'已准备':'再来一局'}</button>${occupied.length<maxP?'<button class="ghost" data-act="addbot">添加电脑</button>':''}${autoBtnHTML(r, me)}<button class="ghost" data-act="leave">离开房间</button></div>`);
+  box.classList.remove('hidden');
+}
+
+$('hand').onclick = ()=>{
+  const r = state && state.room;
+  if(r && r.phase==='playing' && r.turn===r.you_seat && !r.seen){
+    post('zjh_look');
+  }
+};
+function raiseCost(r, s, v){
+  return s && s.seen ? v : Math.max(1, Math.ceil(v/2));
+}
+function openRaiseModal(){
+  const r = state && state.room; if(!r || r.phase!=='playing') return;
+  const s = r.seats[r.you_seat];
+  if(!s || s.empty || r.turn!==r.you_seat || !s.alive || s.folded) return;
+  const cap = r.raise_cap || RAISE_CAP;
+  const levels = (r.raise_levels || RAISE_LEVELS).filter(v => v > r.stake && v <= cap);
+  $('raiseTitle').textContent = s.seen ? '加注' : '暗加（未看牌）';
+  $('raiseSubmitBtn').textContent = s.seen ? '确认加注' : '确认暗加';
+  $('raiseInfo').textContent = `当前注 ${r.stake} 分 · 最高封顶 ${cap} 分` + (s.seen ? '' : ' · 未看牌按暗注半价下注');
+  setHTML($('raisePresets'), levels.map(v =>
+    `<button data-stake="${v}">${s.seen?'加到':'暗加到'} ${v} 分（${raiseCost(r,s,v)} 分）</button>`).join('') ||
+    '<span class="modalTip">已没有更高的预设档位，可直接输入自定义加注额</span>');
+  const inp = $('raiseInput');
+  inp.min = r.stake + 1; inp.max = cap; inp.value = '';
+  inp.placeholder = `自定义 ${r.stake+1}-${cap}`;
+  $('raiseHint').textContent = `加注需为 ${r.stake+1}-${cap} 之间的整数；暗加同样会提高当前注，之后明跟按新注、暗跟按新注半价计算。`;
+  $('raiseModal').classList.remove('hidden');
+}
+function submitRaise(v){
+  const r = state && state.room;
+  if(!r || r.phase!=='playing'){ $('raiseModal').classList.add('hidden'); return; }
+  const cap = r.raise_cap || RAISE_CAP;
+  if(!Number.isInteger(v) || v <= r.stake || v > cap){
+    toast(`加注额需为 ${r.stake+1}-${cap} 的整数`); return;
+  }
+  post('zjh_raise', {stake:v}).then(j => { if(j && j.ok) $('raiseModal').classList.add('hidden'); });
+}
+function openRulesModal(){
+  const r = state && state.room;
+  const cap = (r && r.raise_cap) || RAISE_CAP;
+  const levels = ((r && r.raise_levels) || RAISE_LEVELS).join('、');
+  $('rulesBody').innerHTML =
+    `<ul>`+
+    `<li><b>人数与开局</b>：2-10 人，每人每局自动交底注 1 分；房内至少 2 人后可点「开始游戏」，满 10 人自动开局。</li>`+
+    `<li><b>牌型大小</b>（由大到小）：豹子 &gt; 同花顺 &gt; 同花 &gt; 顺子 &gt; 对子 &gt; 散牌；A-2-3 是最小顺子/同花顺。同牌型先比点数，再比花色 ♠ &gt; ♥ &gt; ♣ &gt; ♦。</li>`+
+    `<li><b>看牌</b>：未看牌时按暗注半价下注（至少 1 分，向上取整）；看牌后按明注全额下注。看牌不消耗行动次数。牌桌会标记「已看牌 / 未看牌」。</li>`+
+    `<li><b>跟注</b>：支付当前注对应的分数（明跟按当前注，暗跟按当前注一半），继续游戏。</li>`+
+    `<li><b>加注</b>：把当前注提高到更高金额，可选预设档位（${levels}）或输入自定义金额；必须高于当前注，最高封顶 ${cap} 分。未看牌也可以暗加，暗加同样抬高当前注：例如暗加到 2 分后，暗跟最低 1 分、明跟最低 2 分。</li>`+
+    `<li><b>比牌</b>：需先看牌，支付当前注 × 2；与指定对手比牌，输家弃牌，赢家继续；牌型完全相同时，发起比牌者判负。</li>`+
+    `<li><b>弃牌</b>：放弃本局，已下注不退。</li>`+
+    `<li><b>结算</b>：只剩 1 名未弃牌玩家时，该玩家赢走全部底池；达到回合上限则自动摊牌，牌型最大者获胜。</li>`+
+    `</ul>`;
+  $('rulesModal').classList.remove('hidden');
+}
+function closeModal(el){
+  if(el) el.classList.add('hidden');
+}
+$('lobbyRulesBtn').onclick = openRulesModal;
+$('rulesBtn').onclick = openRulesModal;
+$('raiseSubmitBtn').onclick = ()=> submitRaise(Number($('raiseInput').value));
+$('raiseInput').onkeydown = e=>{ if(e.key==='Enter'){ e.preventDefault(); submitRaise(Number($('raiseInput').value)); } };
+$('raisePresets').onclick = e=>{
+  const b = e.target.closest('button'); if(b && b.dataset.stake) submitRaise(+b.dataset.stake);
+};
+document.querySelectorAll('.modal').forEach(m=>{
+  m.onclick = e=>{
+    const c = e.target.closest('[data-close]');
+    if(c){ closeModal(m); return; }
+    if(e.target === m) closeModal(m);
+  };
+});
+function onAction(e){
+  const b = e.target.closest('button'); if(!b || b.disabled) return;
+  const r = state && state.room; if(!r) return;
+  const act = b.dataset.act;
+  if(act==='look'){ post('zjh_look'); }
+  else if(act==='call'){ post('zjh_call'); }
+  else if(act==='raiseOpen'){ openRaiseModal(); }
+  else if(act==='raise'){ post('zjh_raise',{stake:+b.dataset.stake}); }
+  else if(act==='compare'){ post('zjh_compare',{target:+b.dataset.target}); }
+  else if(act==='fold'){ post('zjh_fold'); }
+  else if(act==='again'){ post('zjh_again'); }
+  else if(act==='start'){ post('zjh_start'); }
+  else if(act==='auto'){ post('zjh_auto'); }
+  else if(act==='addbot'){ post('zjh_add_bot'); }
+  else if(act==='rmbot'){ post('zjh_remove_bot',{seat:+b.dataset.seat}); }
+  else if(act==='leave'){
+    if(confirm(r.phase==='playing'?'离开当前房间？本局剩余时间由电脑自动接管。':'离开当前房间？')) post('zjh_leave');
+  }
+}
+$('actions').onclick = onAction;
+$('resultBox').onclick = onAction;
+$('others').onclick = onAction;
+
+function tick(){
+  const r = state && state.room;
+  if(r) for(const s of r.seats){ const el=$('cd'+s.seat); if(el) el.textContent=''; }
+  if(!r) return;
+  if(r.phase==='playing' && r.deadline){
+    const left = Math.max(0,(r.deadline-(Date.now()+clockOffset))/1000);
+    const el = $('cd'+r.turn);
+    if(el) el.textContent = '倒计时 ' + Math.ceil(left) + ' 秒';
+  }
+}
+setInterval(tick,200);
+
+connect();
+</script>
+</body>
+</html>
