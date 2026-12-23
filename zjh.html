@@ -38,8 +38,12 @@ h4{margin:0 0 8px}
 #roomInfo{font-weight:700}
 #gameInfo{font-size:14px;color:#9a3412}
 .seat{background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:10px;font-size:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
-.seat.turn{outline:2px solid #f59f00}
 .seat.me{grid-column:1;grid-row:4;background:#f1f4f9}
+.seat.turn{outline:3px solid #f59f00;border-color:#f59f00;background:#fff9db;box-shadow:0 0 0 4px #ffe8cc;animation:turnPulse 1.2s ease-in-out infinite}
+@keyframes turnPulse{0%,100%{box-shadow:0 0 0 3px #ffe8cc}50%{box-shadow:0 0 0 7px #ffd8a8}}
+.seat.turn .nm::before{content:"▶ ";color:#e8590c}
+.seat.is-folded{background:#f8f9fa;border-color:#ced4da}
+.seat.is-out{background:#fff5f5;border-color:#ff8787}
 #others{grid-column:1;grid-row:3;display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;align-content:start;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 #others .seat{padding:8px;gap:3px}
 #others .cd{min-height:16px}
@@ -50,11 +54,19 @@ h4{margin:0 0 8px}
 .tag.bot{background:#adb5bd;color:#fff}
 .tag.off{background:#868e96;color:#fff}
 .tag.ok{background:#51cf66;color:#fff}
-.tag.seen{background:#845ef7;color:#fff}
+.tag.seen{background:#5f3dc4;color:#fff;font-weight:700}
 .tag.dark{background:#dee2e6;color:#343a40}
-.tag.fold{background:#495057;color:#fff}
+.tag.fold{background:#e03131;color:#fff;font-weight:700}
+.tag.out{background:#a61e4d;color:#fff;font-weight:700}
+.tag.turn{background:#f59f00;color:#fff;font-weight:700}
 .seat .cd{font-size:13px;color:#d9480f;min-height:18px;font-weight:700}
-.seat .act{font-size:13px;opacity:.9;min-height:20px}
+.seat .act{font-size:13px;min-height:20px;line-height:1.35}
+.seat .act.act-look{color:#5f3dc4;font-weight:700}
+.seat .act.act-fold{color:#c92a2a;font-weight:700}
+.seat .act.act-out{color:#a61e4d;font-weight:700}
+.seat .act.act-win{color:#1a7f37;font-weight:700}
+.seat .act.act-lose{color:#c92a2a;font-weight:700}
+.seat .act.act-bet{color:#d9480f;font-weight:600}
 #center{grid-column:1;grid-row:2;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;min-height:100px;text-align:center}
 #centerMsg{font-size:17px;font-weight:700}
 #centerSub{font-size:13px;color:#666;white-space:pre-line}
@@ -64,9 +76,14 @@ h4{margin:0 0 8px}
 #hand .card .s{font-size:22px}
 #actions{grid-column:1;grid-row:5;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #actions button{min-width:84px}
-#side{grid-column:2;grid-row:2/6;display:flex;flex-direction:column;min-height:0}
+#side{grid-column:2;grid-row:2/6;display:flex;flex-direction:column;gap:8px;min-height:0}
+#gameLogPanel{flex:0 0 36%;min-height:110px;display:flex;flex-direction:column;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px}
+.glHead{font-size:13px;font-weight:700;color:#495057;margin-bottom:4px}
+#gameLog{flex:1;overflow-y:auto;font-size:13px;min-height:60px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.glLine{padding:3px 4px;border-bottom:1px dashed #e3e7ef;line-height:1.45;word-break:break-word}
+.glLine:last-child{border-bottom:0}
 #chat{flex:1;display:flex;flex-direction:column;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px;min-height:0;position:relative}
-#chatLog{flex:1;overflow:auto;font-size:14px;min-height:80px}
+#chatLog{flex:1;overflow:auto;font-size:14px;min-height:70px}
 .msg{padding:4px 6px;border-radius:6px;margin-bottom:3px;word-break:break-word}
 .msg.sys{color:#868e96;font-size:12px;text-align:center}
 .msg.user b{color:#b45309;margin-right:6px}
@@ -159,8 +176,9 @@ h4{margin:0 0 8px}
   #hand .card .s{font-size:clamp(17px,5.2vw,20px)}
   #actions{gap:6px}
   #actions button{min-width:clamp(68px,21vw,84px);padding:0 clamp(10px,3vw,14px);font-size:clamp(14px,4vw,15px)}
-  #side{max-height:clamp(210px,36dvh,320px)}
-  #chatLog{height:clamp(110px,20dvh,170px)}
+  #side{max-height:clamp(300px,52dvh,460px)}
+  #gameLogPanel{flex:0 0 42%;min-height:100px;padding:6px}
+  #chatLog{height:auto;min-height:60px}
   #chatForm input{font-size:16px;min-height:42px}
   #chatForm button{min-height:42px}
   #emojiPanel{left:4px;right:4px;max-height:min(220px,42dvh)}
@@ -184,8 +202,9 @@ h4{margin:0 0 8px}
   #center{min-height:56px}
   #hand{min-height:64px;padding-top:4px}
   #hand .card{width:44px}
-  #side{max-height:150px}
-  #chatLog{height:80px}
+  #side{max-height:210px}
+  #gameLogPanel{flex:0 0 45%;min-height:72px;padding:5px}
+  #chatLog{height:auto;min-height:46px}
 }
 @media (max-height:520px) and (min-width:701px){
   #table{gap:4px;padding:4px}
@@ -199,14 +218,17 @@ h4{margin:0 0 8px}
   #chatLog{font-size:13px}
 }
 @media (max-height:520px) and (min-width:701px) and (max-width:960px){
-  #side{max-height:150px}
+  #side{max-height:210px}
 }
 /* 背景壁纸 */
 body.wp{background:transparent}
 body.wp::before{content:"";position:fixed;inset:0;z-index:-1;background-image:var(--wp-img);background-size:cover;background-position:center;background-repeat:no-repeat}
 body.wp #lobby{background:#fffffff2}
 body.wp #top{background:#fff4edd9;border-color:#f3d7c88c;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px) saturate(1.05);backdrop-filter:blur(8px) saturate(1.05)}
-body.wp .seat,body.wp #center,body.wp #chat{background:#ffffffc9;border-color:#ffffff8c;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px) saturate(1.05);backdrop-filter:blur(8px) saturate(1.05)}
+body.wp .seat,body.wp #center,body.wp #chat,body.wp #gameLogPanel{background:#ffffffc9;border-color:#ffffff8c;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px) saturate(1.05);backdrop-filter:blur(8px) saturate(1.05)}
+body.wp .seat.turn{background:#fff9dbd9}
+body.wp .seat.is-folded{background:#f8f9fad9}
+body.wp .seat.is-out{background:#fff5f5d9}
 body.wp #hand{background:#ffffff26;border-radius:12px}
 body.wp .card{box-shadow:0 2px 8px #0005}
 body.wp #actions button{box-shadow:0 4px 14px #0003}
@@ -250,6 +272,10 @@ body.wp #result{background:#0009}
   </div>
   <div id="actions"></div>
   <div id="side">
+    <div id="gameLogPanel">
+      <div class="glHead">对局记录</div>
+      <div id="gameLog"></div>
+    </div>
     <div id="chat">
       <div id="chatLog"></div>
       <div id="emojiPanel" class="hidden"></div>
@@ -266,7 +292,7 @@ body.wp #result{background:#0009}
   <div id="raiseInfo" class="modalTip"></div>
   <div id="raisePresets" class="raisePresets"></div>
   <div class="raiseCustom">
-    <input id="raiseInput" type="number" min="2" step="1" inputmode="numeric" placeholder="自定义加注额">
+    <input id="raiseInput" type="number" min="2" step="1" inputmode="numeric" placeholder="自定义加注额（不设上限）">
     <button id="raiseSubmitBtn">确认加注</button>
   </div>
   <div id="raiseHint" class="modalTip"></div>
@@ -284,7 +310,6 @@ const RT = {2:'2',3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'J',12:'Q
 const SU = ['♠','♥','♣','♦'];
 const PHASE = {waiting:'等待玩家', playing:'对局中', over:'结算'};
 const RAISE_LEVELS = [2,4,8,16,32];
-const RAISE_CAP = RAISE_LEVELS[RAISE_LEVELS.length-1];
 
 let cid = sessionStorage.getItem('zjh_cid');
 if(!cid){ cid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('zjh_cid', cid); }
@@ -394,45 +419,73 @@ $('createBtn').onclick = ()=>{
 };
 
 /* ---------- 牌桌 ---------- */
-function lastText(s, r){
-  const l = s.last; if(!l) return '';
-  if(l.type==='look') return '已看牌';
-  if(l.type==='call') return (l.seen ? '跟注 ' : '暗跟 ') + l.amount + ' 分';
-  if(l.type==='raise') return (l.seen ? '加注到 ' : '暗加到 ') + l.stake + '（下注 ' + l.amount + ' 分）';
-  if(l.type==='fold') return '弃牌';
-  if(l.type==='out') return '比牌输';
+function lastInfo(s, r){
+  const l = s.last; if(!l) return {text:'', cls:''};
+  if(l.type==='look') return {text:'已看牌', cls:'act-look'};
+  if(l.type==='call') return {text:(l.seen ? '跟注 ' : '暗跟 ') + l.amount + ' 分', cls:'act-bet'};
+  if(l.type==='raise') return {text:(l.seen ? '加注到 ' : '暗加到 ') + l.stake + '（下注 ' + l.amount + ' 分）', cls:'act-bet'};
+  if(l.type==='fold') return {text:l.text || '弃牌', cls:'act-fold'};
+  if(l.type==='out') return {text:l.text || '比牌输', cls:'act-out'};
   if(l.type==='compare'){
     const o = l.seat===s.seat ? l.target : (l.target===s.seat ? l.seat : -1);
     const who = o>=0 && r.seats[o] && !r.seats[o].empty ? r.seats[o].name : '对手';
     const win = l.winner===s.seat;
     const isDark = l.dark && l.seat===s.seat;
-    return (l.seat===s.seat ? ((isDark ? '暗开 ' : '与 ') + who + ' 比牌 ') : ('被 ' + who + ' 比牌 ')) + (win ? '胜' : '负');
+    return {
+      text: (l.seat===s.seat ? ((isDark ? '暗开 ' : '与 ') + who + ' 比牌 ') : ('被 ' + who + ' 比牌 ')) + (win ? '胜' : '负'),
+      cls: win ? 'act-win' : 'act-lose'
+    };
   }
-  return '';
+  return {text:'', cls:''};
 }
+function lastText(s, r){ return lastInfo(s, r).text; }
 function seatHTML(s, r, idx){
   const cd = `<div class="cd" id="cd${idx}"></div>`;
   if(!s || s.empty) return `<div class="nm" style="opacity:.6">空座位</div><div class="sc">等待玩家加入…</div>${cd}<div class="act"></div>`;
+  const isTurn = r.phase==='playing' && s.alive && r.turn===s.seat;
+  const isOut = r.phase==='playing' && !s.alive && s.last && s.last.type==='out';
+  const act = lastInfo(s, r);
   const tags =
+    (isTurn?'<i class="tag turn">行动中</i>':'') +
     (s.bot?'<i class="tag bot">电脑</i>':'') +
     (!s.bot&&s.gone?'<i class="tag off">已离开</i>':'') +
     (!s.bot&&!s.gone&&s.manual_auto?'<i class="tag bot">托管</i>':'') +
     (!s.bot&&!s.gone&&!s.online&&!s.manual_auto?'<i class="tag off">离线</i>':'') +
-    (r.phase==='playing' && !s.alive ? '<i class="tag fold">已弃牌</i>' : '') +
+    (r.phase==='playing' && !s.alive ? (isOut ? '<i class="tag out">已出局</i>' : '<i class="tag fold">已弃牌</i>') : '') +
     (r.phase==='playing' && s.alive && s.seen ? '<i class="tag seen">已看牌</i>' : '') +
     (r.phase==='playing' && s.alive && !s.seen ? '<i class="tag dark">未看牌</i>' : '') +
     (r.phase==='over' && (s.again||s.bot) ? '<i class="tag ok">已准备</i>' : '');
   const rm = s.bot && (r.phase==='waiting'||r.phase==='over') ? `<button class="ghost" data-act="rmbot" data-seat="${s.seat}">移除</button>` : '';
-  const status = s.alive ? '' : (r.phase==='playing' ? ' · 已弃牌' : '');
+  const status = s.alive ? '' : (r.phase==='playing' ? (isOut ? ' · 比牌出局' : ' · 已弃牌') : '');
   return `<div class="nm">${esc(s.name)}${tags}</div>`+
-    `<div class="sc">积分 ${s.score}${status}</div>${cd}<div class="act">${esc(lastText(s,r))}</div>`+
+    `<div class="sc">积分 ${s.score}${status}</div>${cd}<div class="act ${act.cls}">${esc(act.text)}</div>`+
     (rm ? `<div>${rm}</div>` : '');
+}
+function seatWrapClass(s, r, extra){
+  let c = 'seat' + (extra ? ' ' + extra : '');
+  if(r.phase==='playing' && s && s.alive && r.turn===s.seat) c += ' turn';
+  if(r.phase==='playing' && s && !s.alive) c += (s.last && s.last.type==='out') ? ' is-out' : ' is-folded';
+  return c;
+}
+let lastGameLogKey = '', lastGameLogLen = 0;
+function renderGameLog(r){
+  const el = $('gameLog'); if(!el) return;
+  const lines = (r && r.log) || [];
+  const key = lines.join('\n');
+  if(key === lastGameLogKey) return;
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 28;
+  const oldTop = el.scrollTop;
+  const reset = lines.length < lastGameLogLen;
+  lastGameLogKey = key; lastGameLogLen = lines.length;
+  el.innerHTML = lines.map(t=>`<div class="glLine">${esc(t)}</div>`).join('');
+  if(reset || atBottom || oldTop === 0) el.scrollTop = el.scrollHeight;
+  else el.scrollTop = oldTop;
 }
 
 function render(){
   if(!state) return;
   if(!state.room){
-    if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; $('emojiPanel').classList.add('hidden'); }
+    if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; $('gameLog').innerHTML=''; lastGameLogKey=''; lastGameLogLen=0; $('emojiPanel').classList.add('hidden'); }
     show('lobby'); renderLobby(); $('result').classList.add('hidden'); return;
   }
   curRoom = state.room.code;
@@ -447,10 +500,10 @@ function render(){
     : (r.phase==='over' && r.result ? `底池 ${r.result.pot} 分` : '');
   const others = seats.filter(s=>s && !s.empty && s.seat!==me);
   setHTML($('others'), others.length
-    ? others.map(s=>`<div class="seat${r.turn===s.seat?' turn':''}">${seatHTML(s, r, s.seat)}</div>`).join('')
+    ? others.map(s=>`<div class="${seatWrapClass(s, r)}">${seatHTML(s, r, s.seat)}</div>`).join('')
     : '<div id="othersEmpty">等待其他玩家加入（最多 10 人）</div>');
   setHTML($('meInfo'), seatHTML(seats[me], r, me).replace(/<div class="cd"[\s\S]*<\/div>$/,''));
-  $('me').classList.toggle('turn', r.turn===me);
+  $('me').className = seatWrapClass(seats[me], r, 'me');
 
   // 中央信息
   let msg = '', sub = '';
@@ -472,6 +525,7 @@ function render(){
   }
   setHTML($('centerMsg'), msg);
   setHTML($('centerSub'), sub);
+  renderGameLog(r);
 
   // 自己的手牌：未看牌显示牌背
   const reveal = r.phase==='over' || r.seen;
@@ -513,8 +567,7 @@ function renderActions(r, me){
     if(mine && s){
       if(!s.seen) h += `<button class="warn" data-act="look">看牌</button>`;
       h += `<button data-act="call"${mine?'':' disabled'}>${s.seen?'跟注':'暗跟'} ${callCost(r,s)} 分</button>`;
-      const cap = r.raise_cap || RAISE_CAP;
-      if(r.stake < cap) h += `<button data-act="raiseOpen"${mine?'':' disabled'}>加注…</button>`;
+      h += `<button data-act="raiseOpen"${mine?'':' disabled'}>加注…</button>`;
       const canDarkOpen = (r.round_no || 1) >= 3;
       if(s.seen || canDarkOpen){
         for(const o of r.seats){
@@ -577,32 +630,29 @@ function openRaiseModal(){
   const r = state && state.room; if(!r || r.phase!=='playing') return;
   const s = r.seats[r.you_seat];
   if(!s || s.empty || r.turn!==r.you_seat || !s.alive || s.folded) return;
-  const cap = r.raise_cap || RAISE_CAP;
-  const levels = (r.raise_levels || RAISE_LEVELS).filter(v => v > r.stake && v <= cap);
+  const levels = (r.raise_levels || RAISE_LEVELS).filter(v => v > r.stake);
   $('raiseTitle').textContent = s.seen ? '加注' : '暗加（未看牌）';
   $('raiseSubmitBtn').textContent = s.seen ? '确认加注' : '确认暗加';
-  $('raiseInfo').textContent = `当前暗注 ${r.stake} 分 · 最高封顶 ${cap} 分 · 暗跟 ${r.stake} / 明跟 ${r.stake*2}` + (s.seen ? '' : ' · 未看牌按暗注价下注');
+  $('raiseInfo').textContent = `当前暗注 ${r.stake} 分 · 加注不设上限 · 暗跟 ${r.stake} / 明跟 ${r.stake*2}` + (s.seen ? '' : ' · 未看牌按暗注价下注');
   setHTML($('raisePresets'), levels.map(v =>
     `<button data-stake="${v}">${s.seen?'加到':'暗加到'} ${v} 分（下注 ${raiseCost(r,s,v)} 分）</button>`).join('') ||
     '<span class="modalTip">已没有更高的预设档位，可直接输入自定义加注额</span>');
   const inp = $('raiseInput');
-  inp.min = r.stake + 1; inp.max = cap; inp.value = '';
-  inp.placeholder = `自定义 ${r.stake+1}-${cap}`;
-  $('raiseHint').textContent = `加注额需为 ${r.stake+1}-${cap} 之间的整数（代表新暗注档位）；暗跟按该档位，明跟按该档位 × 2。`;
+  inp.min = r.stake + 1; inp.removeAttribute('max'); inp.value = '';
+  inp.placeholder = `自定义加注额（> ${r.stake}，不设上限）`;
+  $('raiseHint').textContent = `加注额需为大于 ${r.stake} 的整数（代表新暗注档位），不设上限；暗跟按该档位，明跟按该档位 × 2。`;
   $('raiseModal').classList.remove('hidden');
 }
 function submitRaise(v){
   const r = state && state.room;
   if(!r || r.phase!=='playing'){ $('raiseModal').classList.add('hidden'); return; }
-  const cap = r.raise_cap || RAISE_CAP;
-  if(!Number.isInteger(v) || v <= r.stake || v > cap){
-    toast(`加注额需为 ${r.stake+1}-${cap} 的整数`); return;
+  if(!Number.isInteger(v) || v <= r.stake){
+    toast(`加注额需为大于 ${r.stake} 的整数`); return;
   }
   post('zjh_raise', {stake:v}).then(j => { if(j && j.ok) $('raiseModal').classList.add('hidden'); });
 }
 function openRulesModal(){
   const r = state && state.room;
-  const cap = (r && r.raise_cap) || RAISE_CAP;
   const levels = ((r && r.raise_levels) || RAISE_LEVELS).join('、');
   $('rulesBody').innerHTML =
     `<ul>`+
@@ -610,10 +660,10 @@ function openRulesModal(){
     `<li><b>牌型大小</b>（由大到小）：豹子 &gt; 同花顺 &gt; 同花 &gt; 顺子 &gt; 对子 &gt; 散牌；A-2-3 是最小顺子/同花顺。同牌型先比点数，再比花色 ♠ &gt; ♥ &gt; ♣ &gt; ♦。</li>`+
     `<li><b>看牌</b>：未看牌时按暗注下注；看牌后按明注下注，明注 = 当前暗注 × 2。看牌不消耗行动次数。牌桌会标记「已看牌 / 未看牌」。</li>`+
     `<li><b>跟注</b>：暗跟支付当前暗注，明跟支付当前暗注 × 2，继续游戏。</li>`+
-    `<li><b>加注</b>：提高当前暗注档位，可选预设档位（${levels}）或输入自定义金额；必须高于当前暗注，最高封顶 ${cap} 分（明注最高 ${cap*2} 分）。未看牌也可以暗加，暗加同样抬高当前暗注：例如暗加到 2 分后，暗跟最低 2 分、明跟最低 4 分；看牌后加注到 2 分则需支付 4 分。</li>`+
+    `<li><b>加注</b>：提高当前暗注档位，可选预设档位（${levels}）或输入任意自定义金额（不设上限）；必须高于当前暗注。未看牌也可以暗加，暗加同样抬高当前暗注：例如暗加到 2 分后，暗跟最低 2 分、明跟最低 4 分；看牌后加注到 2 分则需支付 4 分。</li>`+
     `<li><b>比牌 / 暗开</b>：看牌后随时可以比牌；未看牌也可以「暗开」别人，但必须从第 3 轮开始（前两轮不能暗开）。比牌或暗开支付当前暗注 × 2；暗开后胜者保持暗牌状态，输家出局；牌型完全相同时，发起比牌者判负。</li>`+
     `<li><b>弃牌</b>：放弃本局，已下注不退。</li>`+
-    `<li><b>结算</b>：只剩 1 名未弃牌玩家时，该玩家赢走全部底池；达到回合上限则自动摊牌，牌型最大者获胜。</li>`+
+    `<li><b>结算</b>：只剩 1 名未弃牌玩家时，该玩家赢走全部底池；轮数不设上限，可一直跟注、加注、比牌直到只剩一人。</li>`+
     `</ul>`;
   $('rulesModal').classList.remove('hidden');
 }

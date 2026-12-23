@@ -10,8 +10,6 @@ TYPE_NAMES = {5: "豹子", 4: "同花顺", 3: "同花", 2: "顺子", 1: "对子"
 ANTE = 1
 START_STAKE = 1
 RAISE_LEVELS = (2, 4, 8, 16, 32)
-RAISE_CAP = RAISE_LEVELS[-1]
-MAX_TURNS = 24
 BOT_STYLES = {
     "tight": {"look": 1.12, "call_lo": 1.08, "raise_lo": 1.25, "bluff": 0.04,
               "blind_raise": 0.8, "blind_call": 0.75, "dark_compare": 0.8},
@@ -136,7 +134,6 @@ class Game:
         self.last_raise = None
         self.phase = "playing"
         self.turn_count = 0
-        self.max_turns = max(MAX_TURNS, len(seats) * 4)
         self.last = None
         self.result = None
         for i in range(n):
@@ -186,8 +183,6 @@ class Game:
     def _after_turn(self, seat):
         self.turn_count += 1
         self._advance(seat)
-        if self.phase == "playing" and self.turn_count >= self.max_turns:
-            self._showdown("达到回合上限，自动摊牌")
 
     def look(self, seat):
         err = self._can_act(seat)
@@ -219,8 +214,6 @@ class Game:
             target = int(target)
         except (TypeError, ValueError):
             return "加注额无效"
-        if target > RAISE_CAP:
-            return "当前暗注最高封顶 %d 分" % RAISE_CAP
         if target <= self.stake:
             return "加注必须高于当前暗注 %d 分" % self.stake
         self.stake = target
@@ -321,6 +314,7 @@ class Game:
 
     def bot_move(self, seat):
         """电脑/超时自动决策，返回 (action, arg)。不会返回 look，看牌后直接行动。"""
+        self.bot_reason = None
         err = self._can_act(seat)
         if err:
             return ("fold", None)
@@ -347,7 +341,7 @@ class Game:
                 # 面对暗牌高注：混合暗再加、暗跟和看牌，避免被高注轻易诈走
                 r = self.rng.random()
                 bluff_raise = (0.10 if stake <= 8 else 0.06) * style["blind_raise"]
-                if nxt and stake < RAISE_CAP and r < bluff_raise:
+                if nxt and r < bluff_raise:
                     return ("raise", nxt)
                 defend_call = (0.34 if alive_n <= 4 else 0.22) * style["blind_call"]
                 if stake >= 16:
@@ -361,11 +355,8 @@ class Game:
                     # 高注面对暗牌不直接盲弃：先看牌，再按明牌胜率决定跟或弃
                     self.seen[seat] = True
                 else:
-                    look_p = min(0.75, 0.25 + (rnd - 1) * 0.1) * style["look"]
-                    if self.rng.random() < look_p:
-                        self.seen[seat] = True
-                    else:
-                        return ("fold", None)
+                    # 弃牌前必须先看牌
+                    self.seen[seat] = True
             else:
                 if stake <= 2:
                     look_p = 0.03 + (rnd - 1) * 0.03
@@ -385,7 +376,8 @@ class Game:
                     call_p = {1: 0.86, 2: 0.74, 4: 0.46, 8: 0.28}.get(stake, 0.12) * style["blind_call"]
                     if r < compare_p + raise_p + min(0.92, call_p):
                         return ("call", None)
-                    return ("fold", None)
+                    # 弃牌前必须先看牌
+                    self.seen[seat] = True
         # 已看牌：根据对手人数和自己的牌模拟胜率，再按底池赔率决策
         opp_n = max(1, alive_n - 1)
         p_win = self.estimate_win(seat, opp_n)
@@ -405,7 +397,10 @@ class Game:
         # 两人局胜率过半时可考虑比牌；多人局只在牌力明显领先时低概率清人
         if opp_n == 1 and self.stake >= 2 and p_win >= 0.55 and (p_win >= 0.76 or self.rng.random() < 0.45):
             return ("compare", target)
-        if opp_n > 1 and p_win >= 0.45 and p_one >= 0.78 and self.stake <= 4 and self.rng.random() < 0.45:
+        if opp_n > 1 and p_win >= 0.45 and p_one >= 0.78 and self.rng.random() < 0.45:
+            return ("compare", target)
+        # 轮数不设上限，久局主动比牌打破一直跟注的僵局
+        if self.round_no() >= 6 and self.rng.random() < (0.2 if opp_n == 1 else 0.3):
             return ("compare", target)
         # 偶尔用小牌/中等牌诈唬加注，避免“加注必是大牌”的规律
         bluff_p = style["bluff"] * (0.5 if self.stake >= 8 else 1.0)
@@ -425,4 +420,5 @@ class Game:
         # 小注时偶尔用边缘牌便宜跟注，避免过度弃牌
         if self.stake <= 2 and p_win >= 0.14:
             return ("call", None)
+        self.bot_reason = "牌力不足（胜率 %.0f%%）" % (p_win * 100)
         return ("fold", None)

@@ -1588,7 +1588,7 @@ def zjh_sync_auto(room):
 
 def zjh_log(room, text):
     room.log.append(text)
-    del room.log[:-20]
+    del room.log[:-200]
 
 
 def zjh_state_for(p):
@@ -1629,13 +1629,12 @@ def zjh_state_for(p):
         "turn": g.turn if g is not None else -1,
         "round_no": g.round_no() if g is not None else 0,
         "stake": g.stake if g is not None else 0,
-        "raise_cap": zjh.RAISE_CAP,
         "raise_levels": list(zjh.RAISE_LEVELS),
         "pot": g.pot if g is not None else 0,
         "deadline": int(room.deadline * 1000) if room.deadline else 0,
         "phase_dur": room.phase_dur,
         "result": g.result if g is not None else None,
-        "log": list(room.log)[-12:],
+        "log": list(room.log)[-200:],
         "start_in": max(0, int((room.start_at - time.time()) * 1000)) if room.start_at else 0,
     }
     return s
@@ -1860,14 +1859,17 @@ def zjh_do_compare(room, seat, target):
     st = room.seats[seat]
     last = dict(g.last)
     st.last = last
+    target_st = room.seats[last["target"]] if 0 <= last.get("target", -1) < len(room.seats) else None
+    if target_st is not None and target_st is not st:
+        target_st.last = last
     winner = room.seats[last["winner"]]
     loser = room.seats[last["loser"]]
     if loser is not None:
-        loser.last = {"type": "out", "text": "比牌输"}
+        loser.last = {"type": "out", "text": "比牌输给 %s" % (winner.name if winner is not None else "对手")}
     dark = last.get("dark")
     zjh_log(room, "%s %s %s 比牌，%s 胜出" % (
         st.name, "暗开" if dark else "与",
-        loser.name if loser is not None else "对手",
+        target_st.name if target_st is not None else "对手",
         winner.name if winner is not None else "座位"))
     if g.phase == "over":
         zjh_settle(room)
@@ -1876,14 +1878,14 @@ def zjh_do_compare(room, seat, target):
     return None
 
 
-def zjh_do_fold(room, seat):
+def zjh_do_fold(room, seat, reason="主动放弃"):
     g = room.game
     err = g.fold(seat)
     if err:
         return err
     st = room.seats[seat]
-    st.last = {"type": "fold"}
-    zjh_log(room, "%s 弃牌" % st.name)
+    st.last = {"type": "fold", "text": "弃牌：%s" % reason}
+    zjh_log(room, "%s 弃牌（%s）" % (st.name, reason))
     if g.phase == "over":
         zjh_settle(room)
     else:
@@ -1901,6 +1903,7 @@ def zjh_auto(room):
         return
     was_seen = g.seen[seat]
     act, arg = g.bot_move(seat)
+    reason = g.bot_reason or "自动放弃"
     if not was_seen and g.seen[seat]:
         st.last = {"type": "look"}
         zjh_log(room, "%s 看牌" % st.name)
@@ -1911,9 +1914,9 @@ def zjh_auto(room):
     elif act == "compare":
         err = zjh_do_compare(room, seat, arg)
     else:
-        err = zjh_do_fold(room, seat)
+        err = zjh_do_fold(room, seat, reason)
     if err and g.phase == "playing" and g.turn == seat:
-        zjh_do_fold(room, seat)
+        zjh_do_fold(room, seat, "无法行动")
 
 
 def zjh_act_join(p, d):
@@ -2076,7 +2079,7 @@ def zjh_act_fold(p, d=None):
     room, err = zjh_act_turn_check(p)
     if err:
         return err
-    return zjh_do_fold(room, p.seat)
+    return zjh_do_fold(room, p.seat, "主动放弃")
 
 
 def zjh_bcast_chat(room, m):
