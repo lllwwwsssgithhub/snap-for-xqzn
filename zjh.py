@@ -10,6 +10,7 @@ TYPE_NAMES = {5: "豹子", 4: "同花顺", 3: "同花", 2: "顺子", 1: "对子"
 ANTE = 1
 START_STAKE = 1
 RAISE_LEVELS = (2, 4, 8, 16, 32)
+RAISE_MAX = 10000
 BOT_STYLES = {
     "tight": {"look": 1.12, "call_lo": 1.08, "raise_lo": 1.25, "bluff": 0.04,
               "blind_raise": 0.8, "blind_call": 0.75, "dark_compare": 0.8},
@@ -214,6 +215,8 @@ class Game:
             target = int(target)
         except (TypeError, ValueError):
             return "加注额无效"
+        if target > RAISE_MAX:
+            return "当前暗注最高 %d 分" % RAISE_MAX
         if target <= self.stake:
             return "加注必须高于当前暗注 %d 分" % self.stake
         self.stake = target
@@ -314,7 +317,6 @@ class Game:
 
     def bot_move(self, seat):
         """电脑/超时自动决策，返回 (action, arg)。不会返回 look，看牌后直接行动。"""
-        self.bot_reason = None
         err = self._can_act(seat)
         if err:
             return ("fold", None)
@@ -420,5 +422,4 @@ class Game:
         # 小注时偶尔用边缘牌便宜跟注，避免过度弃牌
         if self.stake <= 2 and p_win >= 0.14:
             return ("call", None)
-        self.bot_reason = "牌力不足（胜率 %.0f%%）" % (p_win * 100)
         return ("fold", None)

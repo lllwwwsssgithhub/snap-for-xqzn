@@ -69,21 +69,18 @@ h4{margin:0 0 8px}
 .seat .act.act-bet{color:#d9480f;font-weight:600}
 #center{grid-column:1;grid-row:2;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;min-height:100px;text-align:center}
 #centerMsg{font-size:17px;font-weight:700}
-#centerSub{font-size:13px;color:#666;white-space:pre-line}
+#centerSub{font-size:12.5px;color:#666;white-space:normal;max-height:72px;overflow-y:auto;width:100%;text-align:left;line-height:1.45;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 4px}
+#centerSub .glLine{padding:1px 2px;border-bottom:1px dashed #e3e7ef;word-break:break-word}
+#centerSub .glLine:last-child{border-bottom:0}
 #hand{display:flex;gap:8px;overflow-x:auto;padding:12px 4px 6px;min-height:104px;align-items:center;justify-content:center;-webkit-overflow-scrolling:touch}
 #hand .card{width:clamp(56px,18vw,72px);height:auto;aspect-ratio:72/102;cursor:pointer}
 #hand .card .r{font-size:25px}
 #hand .card .s{font-size:22px}
 #actions{grid-column:1;grid-row:5;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #actions button{min-width:84px}
-#side{grid-column:2;grid-row:2/6;display:flex;flex-direction:column;gap:8px;min-height:0}
-#gameLogPanel{flex:0 0 36%;min-height:110px;display:flex;flex-direction:column;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px}
-.glHead{font-size:13px;font-weight:700;color:#495057;margin-bottom:4px}
-#gameLog{flex:1;overflow-y:auto;font-size:13px;min-height:60px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-.glLine{padding:3px 4px;border-bottom:1px dashed #e3e7ef;line-height:1.45;word-break:break-word}
-.glLine:last-child{border-bottom:0}
+#side{grid-column:2;grid-row:2/6;display:flex;flex-direction:column;min-height:0}
 #chat{flex:1;display:flex;flex-direction:column;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px;min-height:0;position:relative}
-#chatLog{flex:1;overflow:auto;font-size:14px;min-height:70px}
+#chatLog{flex:1;overflow:auto;font-size:14px;min-height:80px}
 .msg{padding:4px 6px;border-radius:6px;margin-bottom:3px;word-break:break-word}
 .msg.sys{color:#868e96;font-size:12px;text-align:center}
 .msg.user b{color:#b45309;margin-right:6px}
@@ -162,7 +159,7 @@ h4{margin:0 0 8px}
   #top button{min-height:38px;padding:0 clamp(8px,2.5vw,10px);font-size:clamp(12px,3.6vw,14px)}
   #center{min-height:clamp(70px,11dvh,90px);padding:clamp(6px,2vw,8px)}
   #centerMsg{font-size:clamp(14px,4.2vw,15px)}
-  #centerSub{font-size:clamp(11px,3.4vw,12px)}
+  #centerSub{font-size:clamp(11px,3.4vw,12px);max-height:clamp(46px,9dvh,68px)}
   #others{grid-template-columns:repeat(auto-fill,minmax(min(130px,42vw),1fr));gap:6px;max-height:clamp(150px,30dvh,320px);overflow-y:auto;overscroll-behavior:contain;padding-right:2px;-webkit-overflow-scrolling:touch}
   #others .seat{padding:clamp(5px,1.8vw,8px)}
   .seat{padding:clamp(6px,2vw,8px);font-size:clamp(12px,3.4vw,13px);gap:3px}
@@ -176,9 +173,8 @@ h4{margin:0 0 8px}
   #hand .card .s{font-size:clamp(17px,5.2vw,20px)}
   #actions{gap:6px}
   #actions button{min-width:clamp(68px,21vw,84px);padding:0 clamp(10px,3vw,14px);font-size:clamp(14px,4vw,15px)}
-  #side{max-height:clamp(300px,52dvh,460px)}
-  #gameLogPanel{flex:0 0 42%;min-height:100px;padding:6px}
-  #chatLog{height:auto;min-height:60px}
+  #side{max-height:clamp(210px,36dvh,320px)}
+  #chatLog{height:clamp(110px,20dvh,170px)}
   #chatForm input{font-size:16px;min-height:42px}
   #chatForm button{min-height:42px}
   #emojiPanel{left:4px;right:4px;max-height:min(220px,42dvh)}
@@ -199,12 +195,12 @@ h4{margin:0 0 8px}
 }
 @media (max-height:520px) and (max-width:700px){
   #others{max-height:110px}
+  #centerSub{max-height:38px}
   #center{min-height:56px}
   #hand{min-height:64px;padding-top:4px}
   #hand .card{width:44px}
-  #side{max-height:210px}
-  #gameLogPanel{flex:0 0 45%;min-height:72px;padding:5px}
-  #chatLog{height:auto;min-height:46px}
+  #side{max-height:150px}
+  #chatLog{height:80px}
 }
 @media (max-height:520px) and (min-width:701px){
   #table{gap:4px;padding:4px}
@@ -218,14 +214,14 @@ h4{margin:0 0 8px}
   #chatLog{font-size:13px}
 }
 @media (max-height:520px) and (min-width:701px) and (max-width:960px){
-  #side{max-height:210px}
+  #side{max-height:150px}
 }
 /* 背景壁纸 */
 body.wp{background:transparent}
 body.wp::before{content:"";position:fixed;inset:0;z-index:-1;background-image:var(--wp-img);background-size:cover;background-position:center;background-repeat:no-repeat}
 body.wp #lobby{background:#fffffff2}
 body.wp #top{background:#fff4edd9;border-color:#f3d7c88c;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px) saturate(1.05);backdrop-filter:blur(8px) saturate(1.05)}
-body.wp .seat,body.wp #center,body.wp #chat,body.wp #gameLogPanel{background:#ffffffc9;border-color:#ffffff8c;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px) saturate(1.05);backdrop-filter:blur(8px) saturate(1.05)}
+body.wp .seat,body.wp #center,body.wp #chat{background:#ffffffc9;border-color:#ffffff8c;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px) saturate(1.05);backdrop-filter:blur(8px) saturate(1.05)}
 body.wp .seat.turn{background:#fff9dbd9}
 body.wp .seat.is-folded{background:#f8f9fad9}
 body.wp .seat.is-out{background:#fff5f5d9}
@@ -272,10 +268,6 @@ body.wp #result{background:#0009}
   </div>
   <div id="actions"></div>
   <div id="side">
-    <div id="gameLogPanel">
-      <div class="glHead">对局记录</div>
-      <div id="gameLog"></div>
-    </div>
     <div id="chat">
       <div id="chatLog"></div>
       <div id="emojiPanel" class="hidden"></div>
@@ -292,7 +284,7 @@ body.wp #result{background:#0009}
   <div id="raiseInfo" class="modalTip"></div>
   <div id="raisePresets" class="raisePresets"></div>
   <div class="raiseCustom">
-    <input id="raiseInput" type="number" min="2" step="1" inputmode="numeric" placeholder="自定义加注额（不设上限）">
+    <input id="raiseInput" type="number" min="2" step="1" inputmode="numeric" placeholder="自定义加注额">
     <button id="raiseSubmitBtn">确认加注</button>
   </div>
   <div id="raiseHint" class="modalTip"></div>
@@ -310,6 +302,7 @@ const RT = {2:'2',3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'J',12:'Q
 const SU = ['♠','♥','♣','♦'];
 const PHASE = {waiting:'等待玩家', playing:'对局中', over:'结算'};
 const RAISE_LEVELS = [2,4,8,16,32];
+const RAISE_MAX = 10000;
 
 let cid = sessionStorage.getItem('zjh_cid');
 if(!cid){ cid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('zjh_cid', cid); }
@@ -469,15 +462,17 @@ function seatWrapClass(s, r, extra){
 }
 let lastGameLogKey = '', lastGameLogLen = 0;
 function renderGameLog(r){
-  const el = $('gameLog'); if(!el) return;
+  const el = $('centerSub'); if(!el) return;
   const lines = (r && r.log) || [];
-  const key = lines.join('\n');
+  const key = 'log:' + lines.join('\n');
   if(key === lastGameLogKey) return;
   const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 28;
   const oldTop = el.scrollTop;
   const reset = lines.length < lastGameLogLen;
   lastGameLogKey = key; lastGameLogLen = lines.length;
-  el.innerHTML = lines.map(t=>`<div class="glLine">${esc(t)}</div>`).join('');
+  el.innerHTML = lines.length
+    ? lines.map(t=>`<div class="glLine">${esc(t)}</div>`).join('')
+    : '<div class="glLine">暂无记录</div>';
   if(reset || atBottom || oldTop === 0) el.scrollTop = el.scrollHeight;
   else el.scrollTop = oldTop;
 }
@@ -485,7 +480,7 @@ function renderGameLog(r){
 function render(){
   if(!state) return;
   if(!state.room){
-    if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; $('gameLog').innerHTML=''; lastGameLogKey=''; lastGameLogLen=0; $('emojiPanel').classList.add('hidden'); }
+    if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; $('centerSub').innerHTML=''; lastGameLogKey=''; lastGameLogLen=0; $('emojiPanel').classList.add('hidden'); }
     show('lobby'); renderLobby(); $('result').classList.add('hidden'); return;
   }
   curRoom = state.room.code;
@@ -524,8 +519,12 @@ function render(){
     sub = r.result ? r.result.reason : '';
   }
   setHTML($('centerMsg'), msg);
-  setHTML($('centerSub'), sub);
-  renderGameLog(r);
+  if(r.phase==='playing'){
+    renderGameLog(r);
+  } else {
+    lastGameLogKey = ''; lastGameLogLen = 0;
+    setHTML($('centerSub'), sub);
+  }
 
   // 自己的手牌：未看牌显示牌背
   const reveal = r.phase==='over' || r.seen;
@@ -567,7 +566,7 @@ function renderActions(r, me){
     if(mine && s){
       if(!s.seen) h += `<button class="warn" data-act="look">看牌</button>`;
       h += `<button data-act="call"${mine?'':' disabled'}>${s.seen?'跟注':'暗跟'} ${callCost(r,s)} 分</button>`;
-      h += `<button data-act="raiseOpen"${mine?'':' disabled'}>加注…</button>`;
+      if(r.stake < (r.raise_max || RAISE_MAX)) h += `<button data-act="raiseOpen"${mine?'':' disabled'}>加注…</button>`;
       const canDarkOpen = (r.round_no || 1) >= 3;
       if(s.seen || canDarkOpen){
         for(const o of r.seats){
@@ -630,29 +629,32 @@ function openRaiseModal(){
   const r = state && state.room; if(!r || r.phase!=='playing') return;
   const s = r.seats[r.you_seat];
   if(!s || s.empty || r.turn!==r.you_seat || !s.alive || s.folded) return;
-  const levels = (r.raise_levels || RAISE_LEVELS).filter(v => v > r.stake);
+  const maxRaise = r.raise_max || RAISE_MAX;
+  const levels = (r.raise_levels || RAISE_LEVELS).filter(v => v > r.stake && v <= maxRaise);
   $('raiseTitle').textContent = s.seen ? '加注' : '暗加（未看牌）';
   $('raiseSubmitBtn').textContent = s.seen ? '确认加注' : '确认暗加';
-  $('raiseInfo').textContent = `当前暗注 ${r.stake} 分 · 加注不设上限 · 暗跟 ${r.stake} / 明跟 ${r.stake*2}` + (s.seen ? '' : ' · 未看牌按暗注价下注');
+  $('raiseInfo').textContent = `当前暗注 ${r.stake} 分 · 最高 ${maxRaise} 分 · 暗跟 ${r.stake} / 明跟 ${r.stake*2}` + (s.seen ? '' : ' · 未看牌按暗注价下注');
   setHTML($('raisePresets'), levels.map(v =>
     `<button data-stake="${v}">${s.seen?'加到':'暗加到'} ${v} 分（下注 ${raiseCost(r,s,v)} 分）</button>`).join('') ||
     '<span class="modalTip">已没有更高的预设档位，可直接输入自定义加注额</span>');
   const inp = $('raiseInput');
-  inp.min = r.stake + 1; inp.removeAttribute('max'); inp.value = '';
-  inp.placeholder = `自定义加注额（> ${r.stake}，不设上限）`;
-  $('raiseHint').textContent = `加注额需为大于 ${r.stake} 的整数（代表新暗注档位），不设上限；暗跟按该档位，明跟按该档位 × 2。`;
+  inp.min = r.stake + 1; inp.max = maxRaise; inp.value = '';
+  inp.placeholder = `自定义 ${r.stake+1}-${maxRaise}`;
+  $('raiseHint').textContent = `加注额需为 ${r.stake+1}-${maxRaise} 之间的整数（代表新暗注档位）；暗跟按该档位，明跟按该档位 × 2。`;
   $('raiseModal').classList.remove('hidden');
 }
 function submitRaise(v){
   const r = state && state.room;
   if(!r || r.phase!=='playing'){ $('raiseModal').classList.add('hidden'); return; }
-  if(!Number.isInteger(v) || v <= r.stake){
-    toast(`加注额需为大于 ${r.stake} 的整数`); return;
+  const maxRaise = r.raise_max || RAISE_MAX;
+  if(!Number.isInteger(v) || v <= r.stake || v > maxRaise){
+    toast(`加注额需为 ${r.stake+1}-${maxRaise} 的整数`); return;
   }
   post('zjh_raise', {stake:v}).then(j => { if(j && j.ok) $('raiseModal').classList.add('hidden'); });
 }
 function openRulesModal(){
   const r = state && state.room;
+  const maxRaise = (r && r.raise_max) || RAISE_MAX;
   const levels = ((r && r.raise_levels) || RAISE_LEVELS).join('、');
   $('rulesBody').innerHTML =
     `<ul>`+
@@ -660,7 +662,7 @@ function openRulesModal(){
     `<li><b>牌型大小</b>（由大到小）：豹子 &gt; 同花顺 &gt; 同花 &gt; 顺子 &gt; 对子 &gt; 散牌；A-2-3 是最小顺子/同花顺。同牌型先比点数，再比花色 ♠ &gt; ♥ &gt; ♣ &gt; ♦。</li>`+
     `<li><b>看牌</b>：未看牌时按暗注下注；看牌后按明注下注，明注 = 当前暗注 × 2。看牌不消耗行动次数。牌桌会标记「已看牌 / 未看牌」。</li>`+
     `<li><b>跟注</b>：暗跟支付当前暗注，明跟支付当前暗注 × 2，继续游戏。</li>`+
-    `<li><b>加注</b>：提高当前暗注档位，可选预设档位（${levels}）或输入任意自定义金额（不设上限）；必须高于当前暗注。未看牌也可以暗加，暗加同样抬高当前暗注：例如暗加到 2 分后，暗跟最低 2 分、明跟最低 4 分；看牌后加注到 2 分则需支付 4 分。</li>`+
+    `<li><b>加注</b>：提高当前暗注档位，可选预设档位（${levels}）或输入自定义金额；必须高于当前暗注，最高 ${maxRaise} 分（明注最高 ${maxRaise*2} 分）。未看牌也可以暗加，暗加同样抬高当前暗注：例如暗加到 2 分后，暗跟最低 2 分、明跟最低 4 分；看牌后加注到 2 分则需支付 4 分。</li>`+
     `<li><b>比牌 / 暗开</b>：看牌后随时可以比牌；未看牌也可以「暗开」别人，但必须从第 3 轮开始（前两轮不能暗开）。比牌或暗开支付当前暗注 × 2；暗开后胜者保持暗牌状态，输家出局；牌型完全相同时，发起比牌者判负。</li>`+
     `<li><b>弃牌</b>：放弃本局，已下注不退。</li>`+
     `<li><b>结算</b>：只剩 1 名未弃牌玩家时，该玩家赢走全部底池；轮数不设上限，可一直跟注、加注、比牌直到只剩一人。</li>`+
