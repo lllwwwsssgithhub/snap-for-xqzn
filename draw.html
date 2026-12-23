@@ -126,6 +126,16 @@ h4{margin:0 0 8px}
   #emojiPanel .em{font-size:clamp(22px,7vw,26px);padding:4px 6px}
   #emojiPanel .stk{width:clamp(48px,14vw,58px);height:clamp(48px,14vw,58px)}
 }
+/* 背景壁纸 */
+body.wp{background:transparent}
+body.wp::before{content:"";position:fixed;inset:0;z-index:-1;background-image:var(--wp-img);background-size:cover;background-position:center;background-repeat:no-repeat}
+body.wp #login{background:#fffffff2}
+body.wp #top,body.wp #side,body.wp #chat{background:#ffffffd9;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px) saturate(1.05);backdrop-filter:blur(8px) saturate(1.05)}
+body.wp #main{background:#ffffffe6;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+body.wp #cv{box-shadow:0 6px 20px #0004}
+body.wp .pl{background:#f5f6face}
+body.wp #overlay{background:#ffffffd9;backdrop-filter:blur(4px)}
+#bgBtn{flex:0 0 auto}
 </style>
 </head>
 <body>
@@ -154,6 +164,7 @@ h4{margin:0 0 8px}
     <div id="timer"><i id="timerBar"></i><b id="timerText"></b></div>
     <button id="inviteBtn" class="ghost">邀请</button>
     <button id="muteBtn" class="ghost">声音:开</button>
+    <button id="bgBtn" class="ghost" type="button" data-bg-open>壁纸</button>
     <button id="leaveBtn" class="ghost">退出房间</button>
   </div>
   <div id="side">
@@ -461,6 +472,7 @@ let CATS=[];
 resetCanvas();
 connect();
 </script>
+<script src="/bg.js" defer></script>
 <script src="/presence.js" defer></script>
 </body>
 </html>

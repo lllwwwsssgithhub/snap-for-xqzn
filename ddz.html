@@ -47,11 +47,11 @@ h4{margin:0 0 8px}
 #roomInfo{font-weight:700}
 #multInfo{font-size:14px;opacity:.9}
 #bottom{display:flex;gap:4px;margin-left:auto}
-#bottom .card{width:34px;height:48px}
-#bottom .card .r{font-size:13px}
-#bottom .card .s{font-size:12px}
-#bottom .card .j{font-size:8px}
-#bottom .card .n{font-size:10px}
+#bottom .card{width:34px;height:48px;--pip:6.5px}
+#bottom .card .r{font-size:11px}
+#bottom .card .s{font-size:7px}
+#bottom .card .j{font-size:7px}
+#bottom .card .n{font-size:9px}
 #bottom .bk{width:34px;height:48px;border-radius:6px;border:1px dashed #adb5bd;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.7}
 .seat{background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:10px;font-size:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
 .seat.turn{outline:2px solid #f59f00}
@@ -69,21 +69,24 @@ h4{margin:0 0 8px}
 .seat .cd{font-size:13px;color:#d9480f;min-height:18px;font-weight:700}
 .seat .act{display:flex;flex-wrap:wrap;gap:3px;min-height:52px;align-items:center}
 .seat .act .ps{font-size:13px;opacity:.8}
-.seat .act .card{width:30px;height:44px}
-.seat .act .card .r{font-size:12px}
-.seat .act .card .s{font-size:11px}
-.seat .act .card .j{font-size:7px}
-.seat .act .card .n{font-size:9px}
+.seat .act .card{width:30px;height:44px;--pip:6px}
+.seat .act .card .r{font-size:10px}
+.seat .act .card .s{font-size:6px}
+.seat .act .card .j{font-size:6px}
+.seat .act .card .n{font-size:8px}
 #center{grid-column:2;grid-row:2;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;min-height:130px;text-align:center}
 #centerMsg{font-size:16px}
 #centerCards{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
-#centerCards .card{width:44px;height:62px}
-#hand{display:flex;gap:4px;overflow-x:auto;padding:20px 4px 6px;min-height:104px}
-#hand .card{cursor:pointer;width:var(--cw,52px);height:calc(var(--cw,52px) * 74 / 52)}
-#hand .card .r{font-size:calc(var(--cw,52px) * 19 / 52)}
-#hand .card .s{font-size:calc(var(--cw,52px) * 16 / 52)}
+#centerCards .card{width:44px;height:62px;--pip:8px}
+#centerCards .card .r{font-size:13px}
+#centerCards .card .s{font-size:8px}
+#hand{display:flex;gap:0;overflow-x:auto;padding:20px 4px 6px;min-height:104px}
+#hand .card{cursor:pointer;width:var(--cw,52px);height:calc(var(--cw,52px) * 74 / 52);margin-left:calc(var(--cw,52px) * -0.35);--pip:calc(var(--cw,52px) * 9 / 52)}
+#hand .card:first-child{margin-left:0}
+#hand .card .r{font-size:calc(var(--cw,52px) * 16 / 52)}
+#hand .card .s{font-size:calc(var(--cw,52px) * 10 / 52)}
 #hand .card .j{font-size:calc(var(--cw,52px) * 9 / 52)}
-#hand .card .n{font-size:calc(var(--cw,52px) * 12 / 52)}
+#hand .card .n{font-size:calc(var(--cw,52px) * 11 / 52)}
 #actions{grid-column:1/5;grid-row:4;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #actions button{min-width:84px}
 /* 聊天（复用你画我猜）+ AI 策略思考 */
@@ -134,24 +137,33 @@ h4{margin:0 0 8px}
 #resultBox .resHand{margin-bottom:8px}
 #resultBox .resWho{font-size:13px;color:#495057;margin-bottom:4px}
 #resultBox .resCards{display:flex;flex-wrap:wrap;gap:3px}
-#resultBox .resCards .card{width:34px;height:48px;border-radius:6px;box-shadow:0 1px 2px #0002}
-#resultBox .resCards .card .r{font-size:13px}
-#resultBox .resCards .card .s{font-size:11px}
+#resultBox .resCards .card{width:34px;height:48px;border-radius:6px;box-shadow:0 1px 2px #0002;--pip:6.5px}
+#resultBox .resCards .card .r{font-size:11px}
+#resultBox .resCards .card .s{font-size:7px}
 #resultBox .resCards .card .j{font-size:7px}
 #resultBox .resCards .card .n{font-size:9px}
 #resultBox .resCards .none{color:#868e96;font-size:13px}
-/* 牌 */
-.card{position:relative;width:52px;height:74px;border-radius:8px;background:#fff;border:1px solid #b9c0cc;box-shadow:0 1px 3px #0003;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:700;user-select:none;flex:0 0 auto;color:#212529}
+/* 牌：角标（左上点数+花色）+ 中央标准点数排布 */
+.card{position:relative;width:52px;height:74px;border-radius:8px;background:#fff;border:1px solid #b9c0cc;box-shadow:0 1px 3px #0003;display:block;font-weight:700;user-select:none;flex:0 0 auto;color:#212529;--pip:9px}
 .card.red{color:#e03131}
 .card.blk{color:#212529}
-.card .r{font-size:19px;line-height:1}
-.card .s{font-size:16px;line-height:1;font-style:normal}
-.card.jk{gap:1px}
+.card .idx{position:absolute;left:5%;top:3%;display:flex;flex-direction:column;align-items:center;line-height:1}
+.card .r{font-size:16px;line-height:1}
+.card .s{font-size:10px;line-height:1;font-style:normal;margin-top:1px}
+.card .pips{position:absolute;left:8%;right:8%;top:33%;bottom:5%}
+.card .pips .p{position:absolute;font-style:normal;line-height:1;font-size:var(--pip);transform:translate(-50%,-50%)}
+.card .pips .p.inv{transform:translate(-50%,-50%) rotate(180deg)}
+.card .pips.ace{top:12%}
+.card .pips.ace .p{font-size:calc(var(--pip) * 2.6)}
+.card .pips.court{top:30%;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:1px;border:1px solid #0000001f;border-radius:4px;background:#00000005}
+.card .pips.court b{font-size:calc(var(--pip) * 2);line-height:1}
+.card .pips.court i{font-size:calc(var(--pip) * 1.3);font-style:normal;line-height:1}
+.card.jk{display:flex;align-items:center;justify-content:center;gap:1px}
 .card .j{writing-mode:vertical-rl;font-size:9px;letter-spacing:1px;line-height:1;font-weight:700}
-.card .n{font-size:12px;line-height:1}
+.card .n{position:absolute;left:6%;top:4%;font-size:12px;line-height:1}
 .card.jk.big{color:#e03131;background:#fff8f8}
 .card.jk.small{color:#212529}
-.card.sel{transform:translateY(-16px);border-color:#4f7cff;box-shadow:0 4px 10px #4f7cff88}
+.card.sel{transform:translateY(-16px);border-color:#4f7cff;box-shadow:0 4px 10px #4f7cff88;z-index:2}
 @media(max-width:960px){
   #table{grid-template-columns:168px minmax(0,1fr) 168px;max-width:none}
   #top{grid-column:1/4}
@@ -176,10 +188,10 @@ h4{margin:0 0 8px}
   #side{grid-column:1/3;grid-row:6;max-height:clamp(210px,36dvh,320px)}
   .seat{padding:clamp(6px,2vw,8px);font-size:clamp(12px,3.4vw,13px);gap:3px}
   .seat .nm{font-size:clamp(13px,3.8vw,14px)}
-  .seat .act .card{width:clamp(24px,7.5vw,30px);height:auto;aspect-ratio:30/44}
-  .card{width:clamp(36px,11vw,46px);height:auto;aspect-ratio:52/74}
-  .card .r{font-size:clamp(14px,4.4vw,17px)}
-  .card .s{font-size:clamp(12px,3.8vw,15px)}
+  .seat .act .card{width:clamp(24px,7.5vw,30px);height:auto;aspect-ratio:30/44;--pip:clamp(4.5px,1.4vw,6px)}
+  .card{width:clamp(36px,11vw,46px);height:auto;aspect-ratio:52/74;--pip:clamp(6px,1.9vw,8px)}
+  .card .r{font-size:clamp(12px,3.6vw,15px)}
+  .card .s{font-size:clamp(7px,2.3vw,9px)}
   #centerCards .card{width:clamp(34px,10vw,40px);height:auto;aspect-ratio:40/56}
   #bottom .card{width:clamp(24px,7.5vw,30px);height:auto;aspect-ratio:30/42}
   #hand{padding:clamp(14px,4vw,20px) 4px 4px;min-height:clamp(76px,14dvh,96px);-webkit-overflow-scrolling:touch}
@@ -213,9 +225,9 @@ h4{margin:0 0 8px}
   .seat .act{min-height:40px}
   #center{min-height:64px;padding:6px}
   #hand{padding-top:18px;min-height:80px}
-  #hand .card{width:42px;height:60px}
-  #hand .card .r{font-size:16px}
-  #hand .card .s{font-size:13px}
+  #hand .card{width:42px;height:60px;--pip:7px}
+  #hand .card .r{font-size:13px}
+  #hand .card .s{font-size:8px}
   #actions button{min-height:40px}
   #chat{padding:6px}
   #ailog{padding:6px}
@@ -225,6 +237,44 @@ h4{margin:0 0 8px}
 @media (max-height:520px) and (min-width:701px) and (max-width:960px){
   #side{max-height:150px}
 }
+/* 背景壁纸 */
+body.wp{background:transparent}
+body.wp::before{content:"";position:fixed;inset:0;z-index:-2;background-image:var(--wp-img);background-size:cover;background-position:center;background-repeat:no-repeat}
+body.wp::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#0b12201a,#0b12204d)}
+body.wp #lobby{background:#fffffff2}
+/* 牌桌各块：深色玻璃，跟壁纸一个调 */
+body.wp #top,body.wp .seat,body.wp #center,body.wp #chat,body.wp #ailog{background:linear-gradient(180deg,#0f172ae6,#0f1726cc);border:1px solid #ffffff26;color:#f1f3f5;box-shadow:0 12px 30px #00000059,inset 0 1px 0 #ffffff1f;-webkit-backdrop-filter:blur(4px) saturate(1.2);backdrop-filter:blur(4px) saturate(1.2)}
+body.wp #top{border-radius:14px}
+body.wp .seat.turn{outline:2px solid #ffd43b;box-shadow:0 0 0 4px #ffd43b33,0 12px 30px #00000059}
+body.wp .seat .sc,body.wp .seat .bids,body.wp #multInfo{color:#ced4da}
+body.wp .seat .cd{color:#ffc078}
+body.wp #centerMsg{color:#f8f9fa}
+body.wp .bk{background:#ffffff1f;border-color:#ffffff40;color:#dee2e6;opacity:1}
+body.wp .tag{box-shadow:0 2px 6px #0004}
+body.wp #hand{background:#ffffff1f;border:1px solid #ffffff30;border-radius:14px}
+body.wp #hand .card{box-shadow:0 4px 12px #00000066}
+body.wp .card.sel{box-shadow:0 10px 22px #4f7cff8c}
+body.wp #chatLog{color:#e9ecef}
+body.wp #chat .msg.sys{color:#adb5bd}
+body.wp #chat .msg.user b{color:#ffc078}
+body.wp #chat .msg.mine{background:#4f7cff4d}
+body.wp #chatForm input{background:#ffffff14;border-color:#ffffff33;color:#f8f9fa}
+body.wp #chatForm input::placeholder{color:#adb5bd}
+body.wp #emojiPanel{background:#0b1220f2;color:#f1f3f5;border:1px solid #ffffff26;box-shadow:0 14px 34px #00000073}
+body.wp #emojiPanel h5{color:#adb5bd}
+body.wp #emojiPanel .em:hover,body.wp #emojiPanel .stk:hover{background:#ffffff1f}
+body.wp .aiHead{color:#8ce99a}
+body.wp .ai-empty{color:#adb5bd}
+body.wp .ai-item{background:#ffffff14;border-color:#ffffff29}
+body.wp .ai-item .meta{color:#adb5bd}
+body.wp .ai-item .act{color:#8ce99a}
+body.wp .ai-item .why{color:#dee2e6}
+body.wp .ai-item .note{color:#ffa8a8}
+body.wp .ai-item.fb{background:#ff6b6b1f;border-color:#ff6b6b47}
+body.wp #top button.ghost,body.wp #actions button.ghost{background:#ffffff1f;color:#f1f3f5;border:1px solid #ffffff33}
+body.wp #actions button{box-shadow:0 8px 20px #0000004d}
+body.wp #result{background:#0b1220b8}
+#bgBtn{min-height:36px;padding:0 12px;font-size:14px;flex:0 0 auto}
 </style>
 </head>
 <body>
@@ -266,6 +316,7 @@ h4{margin:0 0 8px}
     <span id="roomInfo"></span>
     <span id="multInfo"></span>
     <div id="bottom"></div>
+    <button id="bgBtn" class="ghost" type="button" data-bg-open>壁纸</button>
   </div>
   <div id="oppL" class="seat"></div>
   <div id="center"><div id="centerMsg"></div><div id="centerCards"></div></div>
@@ -310,17 +361,38 @@ function setHTML(el, html){ if(el._h !== html){ el._h = html; el.innerHTML = htm
 function show(id){ $('lobby').classList.toggle('hidden', id!=='lobby'); $('table').classList.toggle('hidden', id!=='table'); }
 const rankOf = c => c>=52 ? (c===52?16:17) : (c>>2)+3;
 
+// 标准扑克牌点数排布：[横向位置%, 纵向位置%, 是否倒置]
+const PIPS = {
+  2:[[50,8,0],[50,92,1]],
+  3:[[50,8,0],[50,50,0],[50,92,1]],
+  4:[[26,8,0],[74,8,0],[26,92,1],[74,92,1]],
+  5:[[26,8,0],[74,8,0],[50,50,0],[26,92,1],[74,92,1]],
+  6:[[26,8,0],[74,8,0],[26,50,0],[74,50,0],[26,92,1],[74,92,1]],
+  7:[[26,8,0],[74,8,0],[50,30,0],[26,50,0],[74,50,0],[26,92,1],[74,92,1]],
+  8:[[26,8,0],[74,8,0],[50,30,0],[26,50,0],[74,50,0],[50,70,1],[26,92,1],[74,92,1]],
+  9:[[26,8,0],[74,8,0],[26,36,0],[74,36,0],[50,50,0],[26,64,1],[74,64,1],[26,92,1],[74,92,1]],
+  10:[[26,8,0],[74,8,0],[50,30,0],[26,36,0],[74,36,0],[26,64,1],[74,64,1],[50,70,1],[26,92,1],[74,92,1]]
+};
 function cardHTML(c, cls){
   if(c>=52){
     const big = c===53;
     return `<div class="card jk ${big?'big':'small'}${cls||''}" data-c="${c}"><span class="j">JOKER</span><span class="n">${big?'大王':'小王'}</span></div>`;
   }
-  const r=(c>>2)+3, s=c%4, red=(s===1||s===3);
-  return `<div class="card ${red?'red':'blk'}${cls||''}" data-c="${c}"><b class="r">${RT[r]}</b><i class="s">${SU[s]}</i></div>`;
+  const r=(c>>2)+3, s=c%4, red=(s===1||s===3), su=SU[s], rk=RT[r];
+  const idx = `<span class="idx"><b class="r">${rk}</b><i class="s">${su}</i></span>`;
+  let body;
+  if(r>=11 && r<=13){
+    body = `<span class="pips court"><b>${rk}</b><i>${su}</i></span>`;
+  } else {
+    const n = r===14 ? 1 : (r===15 ? 2 : r);
+    const pts = n===1 ? [[50,50,0]] : PIPS[n];
+    body = `<span class="pips${n===1?' ace':''}">` + pts.map(p=>`<i class="p${p[2]?' inv':''}" style="left:${p[0]}%;top:${p[1]}%">${su}</i>`).join('') + `</span>`;
+  }
+  return `<div class="card ${red?'red':'blk'}${cls||''}" data-c="${c}">${idx}${body}</div>`;
 }
 const cardsHTML = (list, cls) => (list||[]).map(c=>cardHTML(c, cls)).join('');
 
-// 手牌自适应：按容器宽度缩放牌面，保证整手牌一行完整显示，不出现横向滚动条
+// 手牌自适应：相邻牌轻微堆叠，按容器宽度缩放牌面，保证整手牌一次全部露出、不出横向滚动条
 function fitHand(){
   const el = $('hand'); if(!el) return;
   const n = el.children.length; if(!n) return;
@@ -330,10 +402,9 @@ function fitHand(){
   const mobile = matchMedia('(max-width:700px)').matches;
   const maxW = matchMedia('(max-height:520px) and (min-width:701px)').matches ? 42
              : (mobile ? Math.max(34, Math.min(46, Math.floor(window.innerWidth / 8.5))) : 52);
-  const gap = n > 14 ? 2 : 4;
-  const minW = mobile ? 26 : 18;
-  const w = Math.max(minW, Math.min(maxW, Math.floor((avail - gap*(n-1)) / n)));
-  el.style.gap = gap + 'px';
+  const minW = mobile ? 22 : 18;
+  const overlap = 0.35;   // 与 #hand .card 的 margin-left 保持一致
+  const w = Math.max(minW, Math.min(maxW, Math.floor(avail / ((1 - overlap) * (n - 1) + 1))));
   el.style.setProperty('--cw', w + 'px');
 }
 if(window.ResizeObserver) new ResizeObserver(fitHand).observe($('hand'));
@@ -630,6 +701,7 @@ setInterval(tick,200);
 loadAICfg();
 connect();
 </script>
+<script src="/bg.js" defer></script>
 <script src="/presence.js" defer></script>
 </body>
 </html>

@@ -45,6 +45,7 @@ STICKER_DIR = os.environ.get("DG_STICKER_DIR") or os.path.join(os.path.expanduse
 STICKER_EXT = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".gif": "image/gif", ".webp": "image/webp"}
 STICKER_MAX = 5 * 1024 * 1024   # 单张表情包大小上限，超过不进列表
+BG_DIR = os.path.join(HERE, "bg")   # 斗地主背景壁纸目录
 
 LOCK = threading.RLock()
 players = {}            # cid -> Player
@@ -2292,6 +2293,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/presence.js":
             self._file("presence.js", "application/javascript; charset=utf-8")
             return
+        if u.path == "/bg.js":
+            self._file("bg.js", "application/javascript; charset=utf-8")
+            return
         if self._auth_user() is None:
             if u.path in ("/", "/index.html", "/draw", "/draw.html", "/ddz", "/ddz.html",
                           "/zjh", "/zjh.html"):
@@ -2308,6 +2312,16 @@ class Handler(BaseHTTPRequestHandler):
             self._file("ddz.html")
         elif u.path in ("/zjh", "/zjh.html"):
             self._file("zjh.html")
+        elif u.path.startswith("/bg/"):
+            name = os.path.basename(unquote(u.path[len("/bg/"):]))
+            if not re.fullmatch(r"bg[0-9]{1,2}\.jpg", name):
+                self._json({"error": "not found"}, 404)
+                return
+            try:
+                with open(os.path.join(BG_DIR, name), "rb") as f:
+                    self._send(f.read(), "image/jpeg", cache="max-age=86400")
+            except OSError:
+                self._json({"error": "not found"}, 404)
         elif u.path == "/api/events":
             self._sse((parse_qs(u.query).get("cid") or [""])[0])
         elif u.path == "/api/ddz/events":

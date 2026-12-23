@@ -201,6 +201,17 @@ h4{margin:0 0 8px}
 @media (max-height:520px) and (min-width:701px) and (max-width:960px){
   #side{max-height:150px}
 }
+/* 背景壁纸 */
+body.wp{background:transparent}
+body.wp::before{content:"";position:fixed;inset:0;z-index:-1;background-image:var(--wp-img);background-size:cover;background-position:center;background-repeat:no-repeat}
+body.wp #lobby{background:#fffffff2}
+body.wp #top{background:#fff4edd9;border-color:#f3d7c88c;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px) saturate(1.05);backdrop-filter:blur(8px) saturate(1.05)}
+body.wp .seat,body.wp #center,body.wp #chat{background:#ffffffc9;border-color:#ffffff8c;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px) saturate(1.05);backdrop-filter:blur(8px) saturate(1.05)}
+body.wp #hand{background:#ffffff26;border-radius:12px}
+body.wp .card{box-shadow:0 2px 8px #0005}
+body.wp #actions button{box-shadow:0 4px 14px #0003}
+body.wp #result{background:#0009}
+#bgBtn{flex:0 0 auto}
 </style>
 </head>
 <body>
@@ -228,6 +239,7 @@ h4{margin:0 0 8px}
   <div id="top">
     <span id="roomInfo"></span>
     <span id="gameInfo"></span>
+    <button id="bgBtn" class="ghost" type="button" data-bg-open>壁纸</button>
     <button id="rulesBtn" class="ghost">规则</button>
   </div>
   <div id="center"><div id="centerMsg"></div><div id="centerSub"></div></div>
@@ -659,6 +671,7 @@ setInterval(tick,200);
 
 connect();
 </script>
+<script src="/bg.js" defer></script>
 <script src="/presence.js" defer></script>
 </body>
 </html>
