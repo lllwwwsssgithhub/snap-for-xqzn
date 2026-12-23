@@ -7,13 +7,14 @@
 <title>你画我猜 · 局域网版</title>
 <style>
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f7;color:#222}
+html{-webkit-text-size-adjust:100%;background:#fff}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;color:#212529;-webkit-tap-highlight-color:transparent}
 .hidden{display:none!important}
-button{cursor:pointer;border:0;border-radius:8px;padding:8px 14px;font-size:15px;background:#4f7cff;color:#fff}
-button.ghost{background:#e3e7f1;color:#333}
-button:disabled{opacity:.5;cursor:not-allowed}
-input,select{padding:8px 10px;border:1px solid #ccd1dd;border-radius:8px;font-size:15px;background:#fff}
+button{cursor:pointer;border:0;border-radius:10px;padding:0 16px;min-height:40px;font-size:15px;background:#4f7cff;color:#fff;font-family:inherit;-webkit-appearance:none;appearance:none}
+button.ghost{background:#e9edf5;color:#212529;border:1px solid #c6cddb}
+button.warn{background:#f08c00}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select{padding:8px 10px;border:1px solid #ccd1dd;border-radius:10px;font-size:15px;background:#fff;color:#212529;font-family:inherit}
 h4{margin:0 0 8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#222d;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw;text-align:center}
@@ -31,17 +32,19 @@ h4{margin:0 0 8px}
 #connTip{color:#999;font-size:12px;margin:12px 0 0}
 /* 游戏 */
 #game{display:grid;grid-template-columns:190px minmax(0,1fr) 270px;grid-template-rows:auto minmax(0,1fr);gap:8px;padding:8px;height:100vh;height:100dvh}
-#top{grid-column:1/4;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border-radius:10px;padding:8px 12px}
+#top{grid-column:1/4;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px 12px}
 #roomInfo{font-weight:600}
 #roundInfo{color:#666;font-size:14px}
-#timer{flex:1;min-width:120px;height:22px;background:#e6e9f2;border-radius:11px;position:relative;overflow:hidden}
-#timerBar{position:absolute;left:0;top:0;bottom:0;width:0;background:#4f7cff;border-radius:11px;transition:width .2s linear}
-#timer.warn #timerBar{background:#ff5a5a}
-#timerText{position:absolute;inset:0;text-align:center;font-size:13px;line-height:22px;color:#111}
-#side,#chat,#main{background:#fff;border-radius:10px;padding:10px;min-height:0}
+#timer{flex:1;min-width:120px;height:24px;background:#e3e7ef;border-radius:12px;position:relative;overflow:hidden}
+#timerBar{position:absolute;left:0;top:0;bottom:0;width:0;background:#4f7cff;border-radius:12px;transition:width .2s linear}
+#timer.warn #timerBar{background:linear-gradient(90deg,#ff6b6b,#ff922b)}
+#timer.warn{animation:timerWarn .75s ease-in-out infinite;box-shadow:0 0 0 2px #ff6b6ba8,0 0 18px #ff6b6b8c}
+#timer.warn #timerText{color:#fff;font-weight:800;text-shadow:0 0 8px #000}
+#timerText{position:absolute;inset:0;text-align:center;font-size:13px;line-height:24px;color:#111}
+#side,#chat,#main{background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:10px;min-height:0}
 #side{overflow:auto}
-.pl{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;font-size:14px;margin-bottom:4px;background:#f5f6fa}
-.pl.me{outline:2px solid #4f7cff55}
+.pl{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:9px;font-size:14px;margin-bottom:4px;background:#fff;border:1px solid #e6e9f2}
+.pl.me{outline:2px solid #4f7cff66}
 .pl.drawer{background:#fff4d6}
 .pl b{margin-left:auto}
 .tag{font-style:normal;font-size:11px;padding:1px 5px;border-radius:6px;background:#ffd666;color:#664d00}
@@ -64,13 +67,41 @@ h4{margin:0 0 8px}
 #overlay button{font-size:18px;padding:12px 22px}
 #overlay ol{margin:0;padding-left:22px;text-align:left;font-size:16px;line-height:1.8}
 #tools{display:flex;flex-direction:column;gap:6px}
-#swatches{display:flex;gap:5px;flex-wrap:wrap}
-.sw{width:26px;height:26px;border-radius:50%;border:2px solid #ccd1dd;cursor:pointer;padding:0}
-.sw.on{border-color:#4f7cff;box-shadow:0 0 0 2px #4f7cff55}
-.tool.on{background:#4f7cff;color:#fff}
-.sz{width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:#e3e7f1;border-radius:8px;cursor:pointer}
-.sz i{display:block;border-radius:50%;background:#333}
-.sz.on{outline:2px solid #4f7cff}
+#swatches{display:flex;gap:6px;flex-wrap:wrap}
+.sw{width:28px;height:28px;min-height:0;border-radius:50%;border:2px solid #ccd1dd;cursor:pointer;padding:0;box-shadow:inset 0 0 0 1px #ffffff55}
+.sw.on{border-color:#4f7cff;box-shadow:0 0 0 3px #4f7cff44}
+.sw.custom{position:relative;overflow:hidden;background:conic-gradient(#e03131,#f08c00,#ffd43b,#2f9e44,#22b8cf,#1971c2,#6741d9,#c2255c,#e03131)}
+.sw.custom input{position:absolute;left:-6px;top:-6px;width:calc(100% + 12px);height:calc(100% + 12px);padding:0;border:0;border-radius:0;opacity:0;cursor:pointer}
+.tool.on{background:#4f7cff;color:#fff;box-shadow:0 0 0 2px #4f7cff44}
+.szWrap{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #e3e7ef;border-radius:10px;padding:0 10px;min-height:40px}
+#sizeRange{width:clamp(84px,24vw,140px);padding:0;border:0;background:transparent;accent-color:#4f7cff;min-height:0}
+#sizeDot{flex:0 0 auto;border-radius:50%;background:#212529;transition:width .12s linear,height .12s linear}
+#sizeVal{font-size:12px;color:#868e96;min-width:26px;text-align:right}
+/* 清空确认 */
+#confirmMask{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:#0b122099;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);padding:16px}
+#confirmBox{width:min(360px,92vw);border-radius:16px;padding:18px;background:linear-gradient(180deg,#0f172af2,#0f1726e6);border:1px solid #ffffff2e;color:#f1f3f5;box-shadow:0 18px 46px #000000a6,inset 0 1px 0 #ffffff1f;animation:boxIn .22s cubic-bezier(.2,1.3,.4,1) both}
+#confirmBox b{font-size:17px;display:block;margin-bottom:6px}
+#confirmBox p{margin:0 0 14px;font-size:13px;color:#adb5bd;line-height:1.6}
+#confirmBox .row{justify-content:flex-end;gap:10px}
+#confirmBox button.ghost{background:#ffffff1f;border-color:#ffffff40;color:#dee2e6}
+/* 特效层 */
+#stage{position:relative}
+#fx{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:8px;z-index:9}
+#fx .flash{position:absolute;inset:-25%;opacity:0;background:radial-gradient(circle at 50% 45%,#fff 0%,#ffe066cc 26%,#ffd43b33 54%,transparent 72%)}
+#fx.correct .flash{animation:goldFlash .95s ease-out both}
+#fx .ring{position:absolute;left:50%;top:50%;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;border:3px solid #ffd43b;opacity:0;box-shadow:0 0 26px #ffd43b}
+#fx.correct .ring{animation:fxRing .9s ease-out both}
+#fx .bigTxt{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(.35);opacity:0;font-size:clamp(26px,6.4vw,52px);font-weight:900;letter-spacing:3px;color:#fff3bf;-webkit-text-stroke:2px #b8860b;paint-order:stroke fill;text-shadow:0 0 18px #ffd43b,0 0 44px #ff922b,0 6px 0 #8a5b00;white-space:nowrap}
+#fx.correct .bigTxt{animation:popTxt 1.15s cubic-bezier(.2,1.4,.35,1) both}
+#fx .cf{position:absolute;top:-16px;width:9px;height:14px;border-radius:2px;opacity:0;animation:cfFall linear forwards}
+#fx .wrongMask{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at 50% 50%,transparent 46%,#ff6b6b66 100%)}
+#fx.wrong .wrongMask{animation:wrongFlash .55s ease-out both}
+#chat.wrong{animation:shakeX .45s cubic-bezier(.36,.07,.19,.97) both}
+/* 回合横幅 */
+#banner{position:absolute;left:50%;top:12px;transform:translate(-50%,-16px) scale(.92);z-index:20;pointer-events:none;opacity:0;padding:10px 22px;border-radius:14px;background:linear-gradient(180deg,#0f172af2,#0f1726e0);border:1px solid #ffd43b66;color:#ffe066;font-size:clamp(15px,3.6vw,22px);font-weight:800;letter-spacing:1px;box-shadow:0 14px 38px #000000a6,0 0 22px #ffd43b3d,inset 0 1px 0 #ffffff1f;max-width:92%;text-align:center}
+#banner.show{animation:bannerIn 2.9s cubic-bezier(.2,1.2,.3,1) both}
+#banner small{display:block;font-size:12px;font-weight:400;letter-spacing:0;color:#ced4da;margin-top:3px}
+
 #chat{display:flex;flex-direction:column}
 #chatLog{flex:1;overflow:auto;font-size:14px;min-height:120px}
 .msg{padding:4px 6px;border-radius:6px;margin-bottom:3px;word-break:break-word}
@@ -102,9 +133,12 @@ h4{margin:0 0 8px}
   #main{grid-row:2;padding:clamp(6px,2vw,8px)}
   #side{grid-row:3;padding:clamp(6px,2vw,8px)}
   #chat{grid-row:4;padding:clamp(6px,2vw,8px)}
-  #top button{padding:0 clamp(8px,2.5vw,10px);font-size:clamp(12px,3.6vw,14px);min-height:38px}
-  #timer{min-width:100px;height:24px}
-  #timerText{line-height:24px}
+  #top button{padding:0 clamp(8px,2.5vw,10px);font-size:clamp(12px,3.6vw,14px);min-height:38px;order:3;flex:1 1 auto}
+  #roomInfo{order:0;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #roundInfo{order:1;font-size:12px;white-space:nowrap}
+  #timer{order:2;flex:1 1 100%;min-width:0;height:22px}
+  #timerText{line-height:22px;font-size:12px}
+  #toast{top:auto;bottom:calc(78px + env(safe-area-inset-bottom))}
   #stage{flex:none}
   #cv{width:min(100%,calc(58dvh * 4 / 3));height:auto;max-height:58dvh;max-width:100%}
   #word{font-size:clamp(19px,5.5vw,22px)}
@@ -112,7 +146,10 @@ h4{margin:0 0 8px}
   #tools{gap:8px}
   #tools button{min-height:40px;padding:0 clamp(8px,2.5vw,12px);font-size:clamp(13px,3.8vw,14px)}
   .sw{width:clamp(30px,9vw,36px);height:clamp(30px,9vw,36px)}
-  .sz{width:clamp(32px,9.5vw,38px);height:clamp(32px,9.5vw,38px)}
+  .szWrap{min-height:40px;padding:0 8px;gap:6px}
+  #sizeRange{width:clamp(70px,22vw,110px)}
+  #banner{top:6px;padding:8px 14px;font-size:clamp(14px,3.8vw,18px)}
+  #confirmBox{padding:16px}
   #chatLog{height:clamp(110px,20dvh,200px)}
   #chatForm input{font-size:16px;min-height:42px}
   #chatForm button{min-height:42px}
@@ -126,20 +163,67 @@ h4{margin:0 0 8px}
   #emojiPanel .em{font-size:clamp(22px,7vw,26px);padding:4px 6px}
   #emojiPanel .stk{width:clamp(48px,14vw,58px);height:clamp(48px,14vw,58px)}
 }
-/* 背景壁纸 */
+/* 动效 */
+@keyframes timerWarn{0%,100%{box-shadow:0 0 0 2px #ff6b6b70,0 0 8px #ff6b6b55}50%{box-shadow:0 0 0 3px #ff6b6bd9,0 0 22px #ff6b6bb3}}
+@keyframes goldFlash{0%{opacity:0;transform:scale(.7)}22%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.12)}}
+@keyframes fxRing{0%{opacity:.95;transform:scale(.35)}100%{opacity:0;transform:scale(7.5)}}
+@keyframes popTxt{0%{opacity:0;transform:translate(-50%,-50%) scale(.35) rotate(-6deg)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.14) rotate(2deg)}30%{transform:translate(-50%,-50%) scale(1) rotate(0)}78%{opacity:1}100%{opacity:0;transform:translate(-50%,-58%) scale(1.06)}}
+@keyframes cfFall{0%{opacity:0;transform:translate3d(0,-10px,0) rotate(0)}8%{opacity:1}100%{opacity:0;transform:translate3d(var(--dx,20px),88vh,0) rotate(var(--rot,540deg))}}
+@keyframes wrongFlash{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+@keyframes shakeX{10%,90%{transform:translateX(-3px)}20%,80%{transform:translateX(5px)}30%,50%,70%{transform:translateX(-7px)}40%,60%{transform:translateX(7px)}}
+@keyframes bannerIn{0%{opacity:0;transform:translate(-50%,-18px) scale(.9)}10%{opacity:1;transform:translate(-50%,0) scale(1.03)}17%{transform:translate(-50%,0) scale(1)}84%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-12px) scale(.98)}}
+@keyframes boxIn{0%{opacity:0;transform:translateY(10px) scale(.94)}100%{opacity:1;transform:none}}
+/* 背景壁纸：与斗地主保持同一套深色玻璃语言 */
 body.wp{background:transparent}
-body.wp::before{content:"";position:fixed;inset:0;z-index:-1;background-image:var(--wp-img);background-size:cover;background-position:center;background-repeat:no-repeat}
+body.wp::before{content:"";position:fixed;inset:0;z-index:-2;background-image:var(--wp-img);background-size:cover;background-position:center;background-repeat:no-repeat}
+body.wp::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#0b12201a,#0b12204d)}
 body.wp #login{background:#fffffff2}
-body.wp #top,body.wp #side,body.wp #chat{background:#ffffffd9;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px) saturate(1.05);backdrop-filter:blur(8px) saturate(1.05)}
-body.wp #main{background:#ffffffe6;box-shadow:0 8px 22px #0003;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-body.wp #cv{box-shadow:0 6px 20px #0004}
-body.wp .pl{background:#f5f6face}
-body.wp #overlay{background:#ffffffd9;backdrop-filter:blur(4px)}
+body.wp #top,body.wp #side,body.wp #chat,body.wp #main{background:linear-gradient(180deg,#0f172ae6,#0f1726cc);border:1px solid #ffffff26;color:#f1f3f5;box-shadow:0 12px 30px #00000059,inset 0 1px 0 #ffffff1f;-webkit-backdrop-filter:blur(4px) saturate(1.2);backdrop-filter:blur(4px) saturate(1.2)}
+body.wp #main{background:linear-gradient(180deg,#0f172af2,#0f1726e0)}
+body.wp #roomInfo,body.wp #word{color:#ffe066;text-shadow:0 0 16px #ffd43b66}
+body.wp #roundInfo,body.wp #wordSub{color:#ced4da}
+body.wp .cat{color:#ffc078}
+body.wp #timer{background:#ffffff26}
+body.wp #timerBar{background:linear-gradient(90deg,#ffd43b,#ff922b)}
+body.wp #timerText{color:#f8f9fa}
+body.wp #timer.warn #timerText{color:#fff;text-shadow:0 0 8px #000}
+body.wp .pl{background:#ffffff1f;border-color:#ffffff26;color:#e9ecef}
+body.wp .pl.me{outline-color:#ffd43b99}
+body.wp .pl.drawer{background:#ffd43b33;border-color:#ffd43b66}
+body.wp #cv{border-color:#ffffff2e;box-shadow:0 8px 26px #00000073}
+body.wp #overlay{background:#0f1726d9;color:#f1f3f5;border:1px solid #ffffff26;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+body.wp #overlay .ans{color:#ffe066;text-shadow:0 0 18px #ffd43b66}
+body.wp #overlay button.ghost,body.wp #tools button.ghost{background:#ffffff1f;border-color:#ffffff40;color:#dee2e6}
+body.wp #settings,body.wp #settings label{color:#ced4da}
+body.wp #settings select{background:#ffffff14;border-color:#ffffff33;color:#f8f9fa}
+body.wp .szWrap{background:#ffffff14;border-color:#ffffff33;color:#dee2e6}
+body.wp #sizeDot{background:#f1f3f5}
+body.wp #sizeVal{color:#adb5bd}
+body.wp .sw{border-color:#ffffff40}
+body.wp #chatLog{color:#e9ecef}
+body.wp .msg.sys{color:#adb5bd}
+body.wp .msg.user b{color:#ffc078}
+body.wp .msg.mine{background:#4f7cff4d}
+body.wp .msg.correct{background:#2f9e4459;color:#b2f2bb}
+body.wp .msg i{color:#868e96}
+body.wp #chatForm input{background:#ffffff14;border-color:#ffffff33;color:#f8f9fa}
+body.wp #chatForm input::placeholder{color:#adb5bd}
+body.wp #emojiPanel{background:#111c2ee6;border-color:#ffffff26;color:#f1f3f5;box-shadow:0 10px 28px #000000a6}
+body.wp #emojiPanel h5{color:#adb5bd}
+body.wp #emojiPanel .em:hover,body.wp #emojiPanel .stk:hover{background:#ffffff1f}
+body.wp #top button.ghost{background:#ffffff1f;border-color:#ffffff33;color:#dee2e6}
 #bgBtn{flex:0 0 auto}
 </style>
 </head>
 <body>
 <div id="toast"></div>
+<div id="confirmMask" class="hidden">
+  <div id="confirmBox">
+    <b>清空整张画布？</b>
+    <p>本回合画的内容会全部删除，撤销也救不回来。</p>
+    <div class="row"><button class="ghost" data-cc="no">再想想</button><button class="warn" data-cc="yes">清空</button></div>
+  </div>
+</div>
 
 <div id="login">
   <h1>你画我猜</h1>
@@ -175,12 +259,14 @@ body.wp #overlay{background:#ffffffd9;backdrop-filter:blur(4px)}
     <div id="wordBar"><div id="word"></div><div id="wordSub"></div></div>
     <div id="stage">
       <canvas id="cv" width="960" height="720"></canvas>
+      <div id="fx"><i class="flash"></i><i class="wrongMask"></i><i class="ring"></i><b class="bigTxt">猜对啦！</b></div>
+      <div id="banner"></div>
       <div id="overlay" class="hidden"></div>
     </div>
     <div id="tools" class="hidden">
       <div id="swatches"></div>
       <div class="row">
-        <span id="sizes" class="row" style="gap:4px"></span>
+        <span class="szWrap"><input type="range" id="sizeRange" min="1" max="40" step="1" value="6"><span id="sizeDot" style="width:13px;height:13px"></span><span id="sizeVal">6</span></span>
         <button class="tool on" data-tool="pen">画笔</button>
         <button class="tool" data-tool="eraser">橡皮</button>
         <button class="tool" data-tool="fill">填充</button>
@@ -204,14 +290,15 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const W = 960, H = 720;
 const cv = $('cv'), ctx = cv.getContext('2d', {willReadFrequently:true});
 const COLORS = ['#000000','#7f7f7f','#ffffff','#e03131','#f08c00','#ffd43b','#2f9e44','#0ca678','#22b8cf','#1971c2','#6741d9','#c2255c','#8b5a2b','#f6c9a0','#ffc9de','#5c940d'];
-const SIZES = [3, 6, 12, 24];
+const CF_COLORS = ['#ffd43b','#ff922b','#ff6b6b','#4f7cff','#22b8cf','#2f9e44','#e599f7','#ffffff'];
 
 let cid = sessionStorage.getItem('dg_cid');
 if(!cid){ cid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('dg_cid', cid); }
 let state = null, clockOffset = 0, curRoom = null;
 let tool = 'pen', color = '#000000', size = 6;
-let drawing = false, last = null, buf = [], first = true, flushTimer = 0;
+let drawing = false, last = null, buf = [], first = true, flushTimer = 0, myOps = 0;
 let muted = false, ac = null, chain = Promise.resolve();
+let lastPhase = '', lastTurn = -1, lastBeepSec = -1;
 
 $('nameInput').value = localStorage.getItem('dg_name') || '';
 
@@ -220,6 +307,51 @@ function beep(f,dur){ if(muted) return; try{ ac=ac||new (window.AudioContext||wi
 function setHTML(el, html){ if(el._h !== html){ el._h = html; el.innerHTML = html; } }
 function show(id){ $('login').classList.toggle('hidden', id!=='login'); $('game').classList.toggle('hidden', id!=='game'); }
 function nameOf(c){ const p=(state.room.players||[]).find(x=>x.cid===c); return p?p.name:'?'; }
+
+/* ---------- 视觉特效 ---------- */
+const fxEl = $('fx');
+let fxTimer = 0;
+function fireFx(cls, ms){
+  fxEl.className = ''; void fxEl.offsetWidth; fxEl.classList.add(cls);
+  clearTimeout(fxTimer); fxTimer = setTimeout(()=>{ fxEl.className=''; }, ms);
+}
+function confetti(n){
+  for(let i=0;i<n;i++){
+    const d = document.createElement('i');
+    d.className = 'cf';
+    d.style.left = (Math.random()*100) + '%';
+    d.style.background = CF_COLORS[(Math.random()*CF_COLORS.length)|0];
+    d.style.animationDuration = (0.85 + Math.random()*0.9).toFixed(2) + 's';
+    d.style.animationDelay = (Math.random()*0.28).toFixed(2) + 's';
+    d.style.setProperty('--dx', ((Math.random()*2-1)*130).toFixed(0) + 'px');
+    d.style.setProperty('--rot', ((Math.random()*2-1)*900).toFixed(0) + 'deg');
+    if(Math.random()<0.4){ d.style.width='8px'; d.style.height='8px'; d.style.borderRadius='50%'; }
+    fxEl.appendChild(d);
+    setTimeout(()=>d.remove(), 2400);
+  }
+}
+function fxCorrect(txt){
+  const t = Date.now();
+  if(t - (fxCorrect._t||0) < 700) return;
+  fxCorrect._t = t;
+  fxEl.querySelector('.bigTxt').textContent = txt || '猜对啦！';
+  fireFx('correct', 1350);
+  confetti(48);
+  beep(880,.16); setTimeout(()=>beep(1180,.18),120); setTimeout(()=>beep(1480,.22),260);
+}
+function fxWrong(){
+  fireFx('wrong', 620);
+  const c = $('chat');
+  c.classList.remove('wrong'); void c.offsetWidth; c.classList.add('wrong');
+  setTimeout(()=>c.classList.remove('wrong'), 520);
+  beep(200,.12);
+}
+function banner(main, sub){
+  const b = $('banner');
+  b.innerHTML = esc(main) + (sub ? '<small>'+esc(sub)+'</small>' : '');
+  b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+  clearTimeout(b._t); b._t = setTimeout(()=>b.classList.remove('show'), 2900);
+}
 
 /* ---------- 通信 ---------- */
 function post(type, data){
@@ -238,7 +370,8 @@ function connect(){
     else if(m.type==='chat') addChat(m);
     else if(m.type==='canvas') applyOps(m.ops);
     else if(m.type==='canvas_reset'){ resetCanvas(); applyOps(m.ops); }
-    else if(m.type==='notice') toast(m.text);
+    else if(m.type==='notice'){ toast(m.text); if(m.text.indexOf('你猜对了')>=0) fxCorrect('猜对啦！'); }
+    else if(m.type==='wrong'){ fxWrong(); toast('没猜对，再想想～'); }
     else if(m.type==='stickers'){ stickers=m.stickers||[]; if(!$('emojiPanel').classList.contains('hidden')) renderEmoji(); }
   };
 }
@@ -277,10 +410,11 @@ function applyOps(ops){
 }
 const canDraw = () => state && state.room && state.room.phase==='drawing' && state.room.drawer===cid;
 const ink = () => tool==='eraser' ? '#ffffff' : color;
-const lw = () => tool==='eraser' ? size*3 : size;
+const lw = () => tool==='eraser' ? Math.min(size*3,60) : size;
 function pos(e){ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)/r.width, (e.clientY-r.top)/r.height]; }
 function flush(){
   if(!buf.length) return;
+  if(first) myOps++;
   post('draw',{ops:[{t:'s',c:ink(),w:lw(),p:buf}], cont:!first});
   buf=[]; first=false;
 }
@@ -289,7 +423,7 @@ cv.addEventListener('pointerdown', e=>{
   if(!canDraw()) return;
   e.preventDefault(); try{ cv.setPointerCapture(e.pointerId); }catch(_){}
   const p=pos(e);
-  if(tool==='fill'){ const op={t:'f',c:color,x:p[0],y:p[1]}; applyOps([op]); post('draw',{ops:[op]}); return; }
+  if(tool==='fill'){ const op={t:'f',c:color,x:p[0],y:p[1]}; applyOps([op]); myOps++; post('draw',{ops:[op]}); return; }
   drawing=true; last=p; buf=[p]; first=true; seg([p],ink(),lw()); flushLater();
 });
 cv.addEventListener('pointermove', e=>{
@@ -297,19 +431,62 @@ cv.addEventListener('pointermove', e=>{
   e.preventDefault();
   const p=pos(e); buf.push(p); seg([last,p],ink(),lw()); last=p; flushLater();
 });
-function endStroke(){ if(!drawing) return; drawing=false; flush(); }
+function endStroke(){
+  if(!drawing) return;
+  drawing=false;
+  if(flushTimer){ clearTimeout(flushTimer); flushTimer=0; }
+  flush();
+}
 cv.addEventListener('pointerup', endStroke);
 cv.addEventListener('pointercancel', endStroke);
+window.addEventListener('pointerup', endStroke);
+window.addEventListener('blur', endStroke);
 
 /* ---------- 工具栏 ---------- */
-$('swatches').innerHTML = COLORS.map(c=>`<button class="sw${c===color?' on':''}" data-c="${c}" style="background:${c}"></button>`).join('');
-$('sizes').innerHTML = SIZES.map(s=>`<span class="sz${s===size?' on':''}" data-s="${s}"><i style="width:${Math.min(s+2,22)}px;height:${Math.min(s+2,22)}px"></i></span>`).join('');
-$('swatches').onclick = e=>{ const b=e.target.closest('.sw'); if(!b) return; color=b.dataset.c; if(tool==='eraser') setTool('pen'); document.querySelectorAll('.sw').forEach(x=>x.classList.toggle('on',x===b)); };
-$('sizes').onclick = e=>{ const b=e.target.closest('.sz'); if(!b) return; size=+b.dataset.s; document.querySelectorAll('.sz').forEach(x=>x.classList.toggle('on',x===b)); };
+$('swatches').innerHTML = COLORS.map(c=>`<button class="sw${c===color?' on':''}" data-c="${c}" style="background:${c}"></button>`).join('') +
+  '<label class="sw custom" title="自定义颜色"><input type="color" id="colorPick" value="#000000"></label>';
+function markColor(c, fromCustom){
+  color = c;
+  let hit = false;
+  document.querySelectorAll('.sw[data-c]').forEach(x=>{
+    const on = !fromCustom && x.dataset.c.toLowerCase()===c.toLowerCase();
+    x.classList.toggle('on', on); if(on) hit = true;
+  });
+  const cp = document.querySelector('.sw.custom');
+  if(cp) cp.classList.toggle('on', fromCustom || !hit);
+  if(tool==='eraser') setTool('pen');
+}
+$('swatches').onclick = e=>{ const b=e.target.closest('.sw'); if(!b || !b.dataset.c) return; markColor(b.dataset.c); };
+$('swatches').addEventListener('input', e=>{ if(e.target.id==='colorPick') markColor(e.target.value, true); });
+
+const sizeRange = $('sizeRange'), sizeDot = $('sizeDot'), sizeVal = $('sizeVal');
+function setSize(v){
+  size = Math.max(1, Math.min(40, Math.round(+v)||6));
+  sizeRange.value = size;
+  const d = Math.max(6, Math.min(30, size));
+  sizeDot.style.width = d+'px'; sizeDot.style.height = d+'px';
+  sizeVal.textContent = size;
+}
+sizeRange.oninput = e=>setSize(e.target.value);
+setSize(size);
+
 function setTool(t){ tool=t; document.querySelectorAll('.tool').forEach(x=>x.classList.toggle('on',x.dataset.tool===t)); }
 document.querySelectorAll('.tool').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
-$('undoBtn').onclick = ()=>post('undo');
-$('clearBtn').onclick = ()=>{ if(!canDraw()) return; resetCanvas(); post('draw',{ops:[{t:'c'}]}); };
+$('undoBtn').onclick = ()=>{
+  if(!canDraw()) return;
+  if(myOps<=0){ toast('没有可撤销的内容了'); return; }
+  myOps--; post('undo');
+};
+document.addEventListener('keydown', e=>{
+  if((e.ctrlKey||e.metaKey) && String(e.key).toLowerCase()==='z' && canDraw()){ e.preventDefault(); $('undoBtn').click(); }
+});
+$('clearBtn').onclick = ()=>{ if(canDraw()) $('confirmMask').classList.remove('hidden'); };
+$('confirmMask').onclick = e=>{
+  const b = e.target.closest('[data-cc]');
+  if(!b){ if(e.target.id==='confirmMask') $('confirmMask').classList.add('hidden'); return; }
+  $('confirmMask').classList.add('hidden');
+  if(b.dataset.cc==='yes' && canDraw()){ resetCanvas(); myOps++; post('draw',{ops:[{t:'c'}]}); toast('画布已清空'); }
+};
 $('skipBtn').onclick = ()=>{ if(confirm('放弃本回合？')) post('skip'); };
 
 /* ---------- 聊天 ---------- */
@@ -319,8 +496,13 @@ function addChat(m){
   if(m.kind==='user') d.innerHTML='<b>'+esc(m.name)+'</b>'+esc(m.text);
   else if(m.kind==='sticker') d.innerHTML='<b>'+esc(m.name)+'</b><img src="'+esc(m.url)+'" loading="lazy">';
   else d.textContent=m.text;
-  $('chatLog').appendChild(d); $('chatLog').scrollTop=1e9;
-  if(m.kind==='correct') beep(880,0.18);
+  const log=$('chatLog');
+  const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 150;
+  log.appendChild(d);
+  if(stick || m.kind!=='user'){
+    log.scrollTo({top:log.scrollHeight, behavior: m.kind==='correct' ? 'smooth' : 'auto'});
+  }
+  if(m.kind==='correct') fxCorrect('猜对啦！');
 }
 $('chatForm').onsubmit = e=>{
   e.preventDefault();
@@ -371,7 +553,21 @@ function render(){
   if(!state) return;
   if(state.lobby) CATS = state.lobby.categories;
   if(!state.room){ if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; } show('login'); renderLobby(); return; }
-  curRoom=state.room.code; show('game'); renderGame();
+  curRoom=state.room.code; show('game'); renderGame(); watchFlow(state.room);
+}
+/* 回合切换提示：新一轮谁画、下一题什么时候来，一眼看得见 */
+function watchFlow(r){
+  const key = r.phase + '|' + r.turn + '|' + r.round;
+  if(key === lastPhase) return;
+  lastPhase = key;
+  if(r.phase==='choosing'){
+    myOps = 0;
+  } else if(r.phase==='drawing'){
+    myOps = 0;
+    banner(`第 ${r.round} 轮 · ${nameOf(r.drawer)} 作画`, r.drawer===cid ? '你来画，让别人猜出来' : '开始画啦，快猜！');
+  } else if(r.phase==='round_end'){
+    fxEl.querySelector('.bigTxt').textContent = '';   // 避免和结算页答案叠字
+  }
 }
 function renderLobby(){
   const L=state.lobby;
@@ -430,13 +626,18 @@ function renderGame(){
   }
   else if(r.phase==='choosing'){
     word='？ ？ ？'; sub=isDrawer?'10 秒内选一个词，可点「换一批」换词':`${esc(nameOf(r.drawer))} 正在选词…`;
-    ov = isDrawer ? '<h3>选一个词开始画</h3>'+r.choices.map((w,i)=>`<button data-pick="${i}">${esc(w)}</button>`).join('')+'<button class="ghost" data-act="reroll">换一批</button>' : `<h3>${esc(nameOf(r.drawer))} 正在选词…</h3>`;
+    ov = isDrawer ? '<h3>选一个词开始画 <span id="chooseLeft" style="font-size:14px;color:#f08c00;font-weight:400"></span></h3>'+r.choices.map((w,i)=>`<button data-pick="${i}">${esc(w)}</button>`).join('')+'<button class="ghost" data-act="reroll">换一批</button>' : `<h3>${esc(nameOf(r.drawer))} 正在选词…</h3>`;
   } else if(r.phase==='drawing'){
     word = r.mask ? r.mask.split('').join(' ') : (r.word_len ? '□ '.repeat(r.word_len).trim() : '？ ？ ？');
     sub = isDrawer ? '你来画！让别人猜' : `已猜对 ${r.guessed}/${r.guessers}`;
     if(r.word_len) sub+=` · 答案 ${r.word_len} 个字`;
     if(r.category) sub+=` · 分类：<b class="cat">${esc(r.category)}</b>`;
-  } else if(r.phase==='round_end'){ word=r.mask; sub='本回合答案'; ov=`<h3>本回合答案</h3><div class="ans">${esc(r.mask)}</div>`; }
+  } else if(r.phase==='round_end'){
+    word=r.mask; sub='本回合答案';
+    ov=`<h3>本回合答案</h3><div class="ans">${esc(r.mask)}</div>`+
+       `<div>${r.guessed} 人猜中</div>`+
+       `<div id="nextHint" style="font-size:15px;font-weight:700;color:#f08c00">下一题马上开始</div>`;
+  }
   else if(r.phase==='game_over'){
     word='游戏结束'; sub='看排行榜';
     ov='<h3>最终排名</h3><ol>'+r.players.map(p=>`<li>${esc(p.name)} — ${p.score} 分</li>`).join('')+'</ol>'+(isHost?'<button data-act="start">再来一局</button>':'<div>等待房主再来一局…</div>');
@@ -460,11 +661,18 @@ $('settings').onchange = e=>{
 
 function tick(){
   const r=state&&state.room;
-  if(!r||!r.deadline){ $('timerText').textContent=''; $('timerBar').style.width='0'; return; }
+  if(!r||!r.deadline){ $('timerText').textContent=''; $('timerBar').style.width='0'; $('timer').classList.remove('warn'); return; }
   const left=Math.max(0,(r.deadline-(Date.now()+clockOffset))/1000);
-  $('timerText').textContent=Math.ceil(left)+' 秒';
+  const sec=Math.ceil(left);
+  $('timerText').textContent=sec+' 秒';
   $('timerBar').style.width=(r.phase_dur?left/r.phase_dur*100:0)+'%';
-  $('timer').classList.toggle('warn', left<=10);
+  const warn = r.phase==='drawing' && left<=10;
+  $('timer').classList.toggle('warn', warn);
+  if(warn && sec>0 && sec<=5 && sec!==lastBeepSec){ lastBeepSec=sec; beep(sec<=3?1240:920,.09); }
+  if(!warn) lastBeepSec=-1;
+  const cl=$('chooseLeft'); if(cl) cl.textContent='· 剩 '+sec+' 秒';
+  const nh=$('nextHint');
+  if(nh) nh.textContent = sec>0 ? '下一题 '+sec+' 秒后开始' : '下一题马上开始';
 }
 setInterval(tick,200);
 

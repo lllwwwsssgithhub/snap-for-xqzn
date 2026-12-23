@@ -708,6 +708,8 @@ def act_chat(p, d):
                 end_round(room, "all")
             return None
     # 聊天框对所有人开放；只有作画阶段消息里带答案的，别人看到的是 ***
+    if room.phase == "drawing" and p.cid != room.drawer and p.cid not in room.guessed:
+        send(p, {"type": "wrong"})   # 猜错反馈：前端抖动+红光
     m = {"type": "chat", "kind": "user", "cid": p.cid, "name": p.name, "text": text,
          "ts": int(time.time() * 1000)}
     if room.phase == "drawing" and room.word and norm(room.word) in norm(text):
