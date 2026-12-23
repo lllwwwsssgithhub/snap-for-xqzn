@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """炸金花纯规则引擎（2-10 人，零依赖，可单测）。"""
 import random
+from functools import lru_cache
 
 SUITS = ("♠", "♥", "♣", "♦")
 RANK_NAMES = {2: "2", 3: "3", 4: "4", 5: "5", 6: "6", 7: "7", 8: "8",
@@ -62,6 +63,12 @@ def classify(cards):
     return {"type": t, "name": name, "key": (t, key_ranks, suits_key), "text": text}
 
 
+@lru_cache(maxsize=22100)
+def _hand_key(cards):
+    """三张牌排序元组的牌型比较键（缓存，供胜率模拟快速比较）。"""
+    return classify(cards)["key"]
+
+
 def compare(a, b):
     """返回 1 表示 a 大，-1 表示 b 大，0 表示完全相同。"""
     ka, kb = classify(a)["key"], classify(b)["key"]
@@ -114,6 +121,7 @@ class Game:
         if not seats:
             raise ValueError("至少需要 2 名玩家")
         self.turn = first if first in seats else self.rng.choice(seats)
+        self.started_n = len(seats)
         self.phase = "playing"
         self.turn_count = 0
         self.max_turns = max(MAX_TURNS, len(seats) * 4)
@@ -130,11 +138,14 @@ class Game:
     def alive_seats(self):
         return [i for i in range(self.n) if self.alive[i]]
 
+    def round_no(self):
+        """当前行动轮次：所有开局玩家都行动过一次后进入第 2 轮。"""
+        return self.turn_count // max(1, self.started_n) + 1
+
     def call_cost(self, seat, stake=None):
+        """暗跟 = 当前注；看牌后明跟 = 当前注 × 2。"""
         stake = self.stake if stake is None else stake
-        if self.seen[seat]:
-            return stake
-        return max(1, (stake + 1) // 2)
+        return stake * 2 if self.seen[seat] else stake
 
     def next_raise(self):
         for v in RAISE_LEVELS:
@@ -197,9 +208,9 @@ class Game:
         except (TypeError, ValueError):
             return "加注额无效"
         if target > RAISE_CAP:
-            return "加注最高封顶 %d 分" % RAISE_CAP
+            return "当前暗注最高封顶 %d 分" % RAISE_CAP
         if target <= self.stake:
-            return "加注必须高于当前注 %d 分" % self.stake
+            return "加注必须高于当前暗注 %d 分" % self.stake
         self.stake = target
         cost = self.call_cost(seat)
         self._pay(seat, cost)
@@ -226,8 +237,8 @@ class Game:
         err = self._can_act(seat)
         if err:
             return err
-        if not self.seen[seat]:
-            return "请先看牌再比牌"
+        if not self.seen[seat] and self.round_no() < 2:
+            return "第一轮不能暗开，第二轮起才可以"
         try:
             target = int(target)
         except (TypeError, ValueError):
@@ -238,11 +249,14 @@ class Game:
             return "对方已弃牌"
         cost = self.stake * 2
         self._pay(seat, cost)
+        dark = not self.seen[seat]
+        if dark:
+            self.seen[seat] = True
         winner, loser = (seat, target) if compare(self.hands[seat], self.hands[target]) > 0 else (target, seat)
         self.alive[loser] = False
         self.folded[loser] = True
         self.last = {"seat": seat, "type": "compare", "target": target,
-                     "winner": winner, "loser": loser, "amount": cost}
+                     "winner": winner, "loser": loser, "amount": cost, "dark": dark}
         alive = self.alive_seats()
         if len(alive) == 1:
             self._settle(alive[0], "比牌")
@@ -272,64 +286,85 @@ class Game:
             "active": list(self.active),
         }
 
+    def estimate_win(self, seat, opponents, trials=100):
+        """已知自己手牌时，模拟对手为未知随机手牌的胜率。
+
+        只使用自己的牌、剩余牌堆和对手人数，不读取其他玩家真实手牌。
+        """
+        hand = tuple(sorted(self.hands[seat]))
+        hero = _hand_key(hand)
+        deck = [c for c in range(52) if c not in hand]
+        k = max(1, min(9, int(opponents)))
+        wins = 0
+        for _ in range(trials):
+            cards = self.rng.sample(deck, 3 * k)
+            beat_all = True
+            for j in range(k):
+                opp = tuple(sorted(cards[j * 3:j * 3 + 3]))
+                if _hand_key(opp) >= hero:
+                    beat_all = False
+                    break
+            if beat_all:
+                wins += 1
+        return wins / trials if trials else 0.0
+
     def bot_move(self, seat):
         """电脑/超时自动决策，返回 (action, arg)。不会返回 look，看牌后直接行动。"""
         err = self._can_act(seat)
         if err:
             return ("fold", None)
-        hand = self.hands[seat]
-        s = strength(hand)
         alive_n = len(self.alive_seats())
-        if not self.seen[seat]:
-            cost = self.call_cost(seat)
-            if s >= 78 and self.stake <= 4:
-                nxt = self.next_raise()
-                if nxt and self.rng.random() < 0.6:
-                    return ("raise", nxt)
-            if cost <= 1 and s >= 24:
-                return ("call", None)
-            if cost >= 2 and s < 28:
-                return ("fold", None)
-            self.seen[seat] = True
         others = [i for i in range(self.n) if self.alive[i] and i != seat]
         if not others:
             return ("fold", None)
         target = self.rng.choice(others)
-        nxt = self.next_raise()
-        if s >= 84:
-            if alive_n == 2 and self.stake >= 8:
-                return ("compare", target)
-            if nxt and self.stake <= 8:
-                return ("raise", nxt)
-            if alive_n == 2:
-                return ("compare", target)
+        stake = self.stake
+        rnd = self.round_no()
+        if not self.seen[seat]:
+            # 暗牌阶段不能读取牌力：只根据公开信息（注额、轮次、人数）和随机风格行动
+            if stake <= 2:
+                look_p = 0.03 + (rnd - 1) * 0.03
+            else:
+                look_p = min(0.9, 0.06 + stake * 0.07 + (rnd - 1) * 0.06)
+            if self.rng.random() < look_p:
+                self.seen[seat] = True
+            else:
+                r = self.rng.random()
+                if rnd >= 2 and stake <= 8 and r < 0.05:
+                    return ("compare", target)
+                nxt = self.next_raise()
+                raise_p = 0.16 if stake <= 2 else (0.08 if stake <= 8 else 0.03)
+                if nxt and stake <= 8 and r < 0.05 + raise_p:
+                    return ("raise", nxt)
+                call_p = {1: 0.88, 2: 0.78, 4: 0.48, 8: 0.3}.get(stake, 0.12)
+                if r < 0.05 + raise_p + call_p:
+                    return ("call", None)
+                return ("fold", None)
+        # 已看牌：根据对手人数和自己的牌模拟胜率，再按底池赔率决策
+        opp_n = max(1, alive_n - 1)
+        p_win = self.estimate_win(seat, opp_n)
+        p_one = p_win if opp_n == 1 else self.estimate_win(seat, 1)
+        cost = self.call_cost(seat)
+        pot_odds = cost / max(1, self.pot + cost)
+        avail = [v for v in RAISE_LEVELS if v > self.stake]
+        edge = p_win * alive_n
+        # 两人局胜率过半即可比牌；多人局只在牌力明显领先时低概率清人
+        if opp_n == 1 and p_win >= 0.58 and self.stake >= 2:
+            return ("compare", target)
+        if opp_n > 1 and p_win >= 0.45 and p_one >= 0.78 and self.stake <= 4 and self.rng.random() < 0.45:
+            return ("compare", target)
+        # 胜率明显高于平均且满足底池赔率时加注；牌越强档位越高
+        if avail and self.stake <= 16 and edge >= 1.65 and p_win >= pot_odds * 1.25:
+            idx = 0
+            if p_one >= 0.88 and len(avail) > 1:
+                idx = 1
+            if p_one >= 0.95 and len(avail) > 2:
+                idx = 2
+            return ("raise", avail[idx])
+        # 胜率达到跟注的底池赔率要求则跟注
+        if p_win >= pot_odds * 0.95:
             return ("call", None)
-        if s >= 66:
-            if alive_n == 2 and self.stake >= 16:
-                return ("compare", target)
-            if nxt and self.stake <= 4:
-                return ("raise", nxt)
-            if self.stake <= 8:
-                return ("call", None)
-            return ("compare", target) if alive_n == 2 else ("fold", None)
-        if s >= 55:
-            if alive_n == 2 and self.stake >= 8:
-                return ("compare", target)
-            if self.stake <= 2:
-                return ("call", None)
-            if alive_n == 2 and s >= 58 and self.stake <= 8:
-                return ("compare", target)
-            return ("fold", None)
-        if s >= 36:
-            if self.stake <= 2:
-                return ("call", None)
-            if alive_n == 2 and s >= 50 and self.stake <= 4:
-                return ("compare", target)
-            return ("fold", None)
-        if s >= 28:
-            if self.stake <= 1:
-                return ("call", None)
-            return ("fold", None)
-        if self.stake <= 1 and alive_n <= 3 and self.rng.random() < 0.35:
+        # 小注时偶尔用边缘牌便宜跟注，避免过度弃牌
+        if self.stake <= 2 and p_win >= 0.16:
             return ("call", None)
         return ("fold", None)

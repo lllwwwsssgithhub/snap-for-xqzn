@@ -2,11 +2,12 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>局域网小游戏</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#eef1f7">
+<title>工作台</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f7;color:#222;min-height:100vh;display:flex;align-items:center;justify-content:center}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f7;color:#222;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .wrap{width:min(760px,94vw);padding:24px 0}
 h1{margin:0 0 6px;font-size:30px;color:#4f7cff;text-align:center}
 .tip{text-align:center;color:#777;font-size:14px;margin:0 0 22px}
@@ -16,16 +17,26 @@ a.game:hover{transform:translateY(-3px);border-color:#4f7cff}
 a.game .ico{font-size:44px;line-height:1.1}
 a.game h2{margin:10px 0 6px;font-size:22px}
 a.game p{margin:0;color:#666;font-size:14px;line-height:1.6}
-a.game .go{display:inline-block;margin-top:14px;background:#4f7cff;color:#fff;border-radius:10px;padding:10px 18px;font-size:16px;min-height:44px}
+a.game .go{display:inline-flex;align-items:center;justify-content:center;margin-top:14px;background:#4f7cff;color:#fff;border-radius:10px;padding:0 18px;font-size:16px;min-height:44px}
 a.game.ddz .go{background:#1f6b45}
 a.game.zjh .go{background:#c2410c}
-@media(max-width:560px){ .games{grid-template-columns:1fr} h1{font-size:26px} }
+@media(max-width:560px){
+  .wrap{padding:16px 0}
+  .games{grid-template-columns:1fr;gap:12px}
+  h1{font-size:26px}
+  .tip{font-size:13px;line-height:1.6;margin-bottom:16px}
+  a.game{padding:16px 18px}
+  a.game .ico{font-size:34px}
+  a.game h2{font-size:20px;margin-top:6px}
+  a.game p{font-size:13px}
+  a.game .go{margin-top:10px}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>局域网小游戏</h1>
-  <p class="tip">把本页地址发给同一 WiFi 下的朋友，选一个游戏一起玩 · <a href="/logout" style="color:#4f7cff;text-decoration:none">切换身份</a></p>
+  <h1>工作台</h1>
+  <p class="tip">局域网协作入口 · 把本页地址发给同一 WiFi 下的朋友，选择一个模块使用 · <a href="/logout" style="color:#4f7cff;text-decoration:none">切换身份</a></p>
   <div class="games">
     <a class="game" href="/draw">
       <div class="ico">🎨</div>

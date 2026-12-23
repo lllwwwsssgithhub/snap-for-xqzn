@@ -2,12 +2,14 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#eef1f7">
 <title>身份认证</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f7;color:#222;min-height:100vh;display:flex;align-items:center;justify-content:center}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f7;color:#222;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .wrap{width:min(420px,92vw);padding:24px 0}
+@media(max-width:560px){ .wrap{padding:16px 0} .card{padding:22px 18px} }
 .card{background:#fff;border-radius:18px;padding:28px 22px;box-shadow:0 6px 24px #0001}
 .field{display:flex;flex-direction:column;gap:12px}
 .field input{height:52px;border:2px solid #dce4ff;background:#f7f9ff;color:#22305c;border-radius:12px;padding:0 16px;font-size:18px;font-family:inherit;outline:none;transition:border-color .15s,background .15s}
@@ -22,7 +24,7 @@ body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-ser
 <div class="wrap">
   <div class="card">
     <form class="field" id="form">
-      <input id="name" type="text" autocomplete="off" maxlength="20" autofocus>
+      <input id="name" type="text" autocomplete="off" autocapitalize="off" enterkeyhint="go" maxlength="20" autofocus>
       <button type="submit" id="submit">进入</button>
     </form>
   </div>

@@ -1621,6 +1621,7 @@ def zjh_state_for(p):
         "occupied": sum(1 for x in room.seats if x is not None),
         "hand_text": zjh.classify(hand)["text"] if hand and (seen or room.phase == "over") else "",
         "turn": g.turn if g is not None else -1,
+        "round_no": g.round_no() if g is not None else 0,
         "stake": g.stake if g is not None else 0,
         "raise_cap": zjh.RAISE_CAP,
         "raise_levels": list(zjh.RAISE_LEVELS),
@@ -1857,8 +1858,10 @@ def zjh_do_compare(room, seat, target):
     loser = room.seats[last["loser"]]
     if loser is not None:
         loser.last = {"type": "out", "text": "比牌输"}
-    zjh_log(room, "%s 与 %s 比牌，%s 胜出" % (
-        st.name, loser.name if loser is not None else "对手",
+    dark = last.get("dark")
+    zjh_log(room, "%s %s %s 比牌，%s 胜出" % (
+        st.name, "暗开" if dark else "与",
+        loser.name if loser is not None else "对手",
         winner.name if winner is not None else "座位"))
     if g.phase == "over":
         zjh_settle(room)

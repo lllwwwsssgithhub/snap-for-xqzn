@@ -2,11 +2,12 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <title>炸金花 · 局域网版</title>
 <style>
 *{box-sizing:border-box}
-html{background:#fff}
+html{background:#fff;-webkit-text-size-adjust:100%}
 body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;color:#212529;-webkit-tap-highlight-color:transparent}
 .hidden{display:none!important}
 button{cursor:pointer;border:0;border-radius:10px;padding:0 16px;min-height:44px;font-size:16px;background:#c2410c;color:#fff}
@@ -30,8 +31,10 @@ h4{margin:0 0 8px}
 .room b{flex:1}
 .room span{color:#888;font-size:13px}
 #connTip{color:#999;font-size:12px;margin:12px 0 6px}
-#table{display:grid;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto auto auto auto auto;gap:8px;padding:8px;min-height:100vh;max-width:1360px;margin:0 auto}
+#table{display:grid;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto auto auto auto auto;gap:8px;padding:8px;min-height:100vh;min-height:100dvh;max-width:1360px;margin:0 auto}
 #top{grid-column:1/3;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff4ed;border:1px solid #f3d7c8;border-radius:12px;padding:8px 12px}
+#top button{min-height:36px;padding:0 12px;font-size:14px}
+#rulesBtn{margin-left:auto}
 #roomInfo{font-weight:700}
 #gameInfo{font-size:14px;color:#9a3412}
 .seat{background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:10px;font-size:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
@@ -85,7 +88,7 @@ h4{margin:0 0 8px}
 #emojiPanel .empty{color:#999;font-size:12px;padding:4px 2px}
 #result{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:40;padding:14px}
 .modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:60;padding:14px}
-.modalBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(520px,94vw);max-height:88vh;overflow:auto}
+.modalBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(520px,94vw);max-height:88vh;max-height:88dvh;overflow:auto;-webkit-overflow-scrolling:touch}
 .modalHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
 .modalHead h3{margin:0;font-size:20px}
 .modalHead button{min-height:34px;padding:0 10px;font-size:14px}
@@ -99,7 +102,7 @@ h4{margin:0 0 8px}
 .rules ul{margin:0;padding-left:20px}
 .rules li{margin-bottom:7px}
 .rules b{color:#9a3412}
-#resultBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(460px,94vw);max-height:92vh;overflow:auto}
+#resultBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(460px,94vw);max-height:92vh;max-height:92dvh;overflow:auto;-webkit-overflow-scrolling:touch}
 #resultBox h3{margin:0 0 8px;font-size:22px;text-align:center}
 #resultBox .win{color:#1a7f37}
 #resultBox .lose{color:#c92a2a}
@@ -131,9 +134,45 @@ h4{margin:0 0 8px}
   #side{grid-column:1;grid-row:6;max-height:340px}
 }
 @media(max-width:700px){
-  #table{grid-template-columns:minmax(0,1fr);height:auto;min-height:100vh}
-  #others{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
-  #hand .card{width:62px;height:88px}
+  body{padding-bottom:env(safe-area-inset-bottom)}
+  #lobby{margin:2vh auto;padding:16px;width:94%}
+  #lobby h1{font-size:24px}
+  #lobby .panel.row input{min-width:0}
+  #table{grid-template-columns:minmax(0,1fr);height:auto;min-height:100vh;min-height:100dvh;padding:6px;gap:6px}
+  #top{padding:6px 8px;gap:6px}
+  #roomInfo{font-size:14px}
+  #gameInfo{font-size:13px;line-height:1.45}
+  #top button{min-height:40px;padding:0 10px}
+  #center{min-height:84px;padding:8px}
+  #centerMsg{font-size:15px}
+  #centerSub{font-size:12px}
+  #others{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;max-height:230px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px;-webkit-overflow-scrolling:touch}
+  #others .seat{padding:6px 8px}
+  .seat{padding:8px;font-size:13px;gap:3px}
+  .seat .nm{font-size:14px}
+  .seat .cd{min-height:16px}
+  .seat .act{min-height:18px;font-size:12px}
+  .tag{font-size:10px;padding:1px 5px;margin-left:3px}
+  #hand{min-height:92px;padding:10px 4px 4px;justify-content:center}
+  #hand .card{width:64px;height:92px}
+  #hand .card .r{font-size:22px}
+  #hand .card .s{font-size:20px}
+  #actions{gap:6px}
+  #actions button{min-width:76px;padding:0 12px;font-size:15px}
+  #side{max-height:300px}
+  #chatLog{height:170px}
+  #chatForm input{font-size:16px;min-height:42px}
+  #chatForm button{min-height:42px}
+  #emojiPanel{left:4px;right:4px;max-height:220px}
+  .modalBox{padding:14px}
+  .modalHead h3{font-size:18px}
+  .raiseCustom input{min-width:110px}
+  .raiseCustom button{min-width:88px}
+  .rules{font-size:14px}
+  #resultBox{padding:14px}
+  #resultBox h3{font-size:20px}
+  #resultBox table{font-size:14px}
+  #resultBox td{padding:5px 3px}
 }
 @media (max-height:520px) and (min-width:701px){
   #table{gap:4px;padding:4px}
@@ -176,7 +215,7 @@ h4{margin:0 0 8px}
   <div id="top">
     <span id="roomInfo"></span>
     <span id="gameInfo"></span>
-    <button id="rulesBtn" class="ghost" style="margin-left:auto;min-height:34px;padding:0 12px;font-size:14px">规则</button>
+    <button id="rulesBtn" class="ghost">规则</button>
   </div>
   <div id="center"><div id="centerMsg"></div><div id="centerSub"></div></div>
   <div id="others"><div id="othersEmpty" class="hidden">等待其他玩家加入（最多 10 人）</div></div>
@@ -341,7 +380,8 @@ function lastText(s, r){
     const o = l.seat===s.seat ? l.target : (l.target===s.seat ? l.seat : -1);
     const who = o>=0 && r.seats[o] && !r.seats[o].empty ? r.seats[o].name : '对手';
     const win = l.winner===s.seat;
-    return (l.seat===s.seat ? ('与 ' + who + ' 比牌 ') : ('被 ' + who + ' 比牌 ')) + (win ? '胜' : '负');
+    const isDark = l.dark && l.seat===s.seat;
+    return (l.seat===s.seat ? ((isDark ? '暗开 ' : '与 ') + who + ' 比牌 ') : ('被 ' + who + ' 比牌 ')) + (win ? '胜' : '负');
   }
   return '';
 }
@@ -378,7 +418,7 @@ function render(){
   const maxP = r.max_players || seats.length;
   $('roomInfo').textContent = `${r.name} #${r.code} · ${occ}/${maxP} 人 · 第 ${r.round} 局 · ${PHASE[r.phase]||''}`;
   $('gameInfo').textContent = r.phase==='playing'
-    ? `底池 ${r.pot} 分 · 当前注 ${r.stake} 分（明跟 ${r.stake} / 暗跟 ${Math.max(1,Math.ceil(r.stake/2))}）`
+    ? `第 ${r.round_no||1} 轮 · 底池 ${r.pot} 分 · 当前暗注 ${r.stake} 分（暗跟 ${r.stake} / 明跟 ${r.stake*2}）`
     : (r.phase==='over' && r.result ? `底池 ${r.result.pot} 分` : '');
   const others = seats.filter(s=>s && !s.empty && s.seat!==me);
   setHTML($('others'), others.length
@@ -427,7 +467,7 @@ function autoBtnHTML(r, me){
   return `<button class="ghost" data-act="auto">${s.manual_auto?'取消托管':'托管'}</button>`;
 }
 function callCost(r, s){
-  return s && s.seen ? r.stake : Math.max(1, Math.ceil(r.stake/2));
+  return s && s.seen ? r.stake * 2 : r.stake;
 }
 function nextRaise(stake){
   for(const v of RAISE_LEVELS) if(v>stake) return v;
@@ -450,12 +490,15 @@ function renderActions(r, me){
       h += `<button data-act="call"${mine?'':' disabled'}>${s.seen?'跟注':'暗跟'} ${callCost(r,s)} 分</button>`;
       const cap = r.raise_cap || RAISE_CAP;
       if(r.stake < cap) h += `<button data-act="raiseOpen"${mine?'':' disabled'}>加注…</button>`;
-      if(s.seen){
+      const canDarkOpen = (r.round_no || 1) >= 2;
+      if(s.seen || canDarkOpen){
         for(const o of r.seats){
           if(o && !o.empty && o.seat!==me && o.alive){
-            h += `<button class="warn" data-act="compare" data-target="${o.seat}"${mine?'':' disabled'}>比牌 ${esc(o.name)}（${r.stake*2} 分）</button>`;
+            h += `<button class="warn" data-act="compare" data-target="${o.seat}"${mine?'':' disabled'}>${s.seen?'比牌':'暗开'} ${esc(o.name)}（${r.stake*2} 分）</button>`;
           }
         }
+      } else if(mine){
+        h += `<button class="ghost" disabled>暗开需第二轮</button>`;
       }
       h += `<button class="ghost" data-act="fold"${mine?'':' disabled'}>弃牌</button>`;
     }
@@ -503,7 +546,7 @@ $('hand').onclick = ()=>{
   }
 };
 function raiseCost(r, s, v){
-  return s && s.seen ? v : Math.max(1, Math.ceil(v/2));
+  return s && s.seen ? v * 2 : v;
 }
 function openRaiseModal(){
   const r = state && state.room; if(!r || r.phase!=='playing') return;
@@ -513,14 +556,14 @@ function openRaiseModal(){
   const levels = (r.raise_levels || RAISE_LEVELS).filter(v => v > r.stake && v <= cap);
   $('raiseTitle').textContent = s.seen ? '加注' : '暗加（未看牌）';
   $('raiseSubmitBtn').textContent = s.seen ? '确认加注' : '确认暗加';
-  $('raiseInfo').textContent = `当前注 ${r.stake} 分 · 最高封顶 ${cap} 分` + (s.seen ? '' : ' · 未看牌按暗注半价下注');
+  $('raiseInfo').textContent = `当前暗注 ${r.stake} 分 · 最高封顶 ${cap} 分 · 暗跟 ${r.stake} / 明跟 ${r.stake*2}` + (s.seen ? '' : ' · 未看牌按暗注价下注');
   setHTML($('raisePresets'), levels.map(v =>
-    `<button data-stake="${v}">${s.seen?'加到':'暗加到'} ${v} 分（${raiseCost(r,s,v)} 分）</button>`).join('') ||
+    `<button data-stake="${v}">${s.seen?'加到':'暗加到'} ${v} 分（下注 ${raiseCost(r,s,v)} 分）</button>`).join('') ||
     '<span class="modalTip">已没有更高的预设档位，可直接输入自定义加注额</span>');
   const inp = $('raiseInput');
   inp.min = r.stake + 1; inp.max = cap; inp.value = '';
   inp.placeholder = `自定义 ${r.stake+1}-${cap}`;
-  $('raiseHint').textContent = `加注需为 ${r.stake+1}-${cap} 之间的整数；暗加同样会提高当前注，之后明跟按新注、暗跟按新注半价计算。`;
+  $('raiseHint').textContent = `加注额需为 ${r.stake+1}-${cap} 之间的整数（代表新暗注档位）；暗跟按该档位，明跟按该档位 × 2。`;
   $('raiseModal').classList.remove('hidden');
 }
 function submitRaise(v){
@@ -540,10 +583,10 @@ function openRulesModal(){
     `<ul>`+
     `<li><b>人数与开局</b>：2-10 人，每人每局自动交底注 1 分；房内至少 2 人后可点「开始游戏」，满 10 人自动开局。</li>`+
     `<li><b>牌型大小</b>（由大到小）：豹子 &gt; 同花顺 &gt; 同花 &gt; 顺子 &gt; 对子 &gt; 散牌；A-2-3 是最小顺子/同花顺。同牌型先比点数，再比花色 ♠ &gt; ♥ &gt; ♣ &gt; ♦。</li>`+
-    `<li><b>看牌</b>：未看牌时按暗注半价下注（至少 1 分，向上取整）；看牌后按明注全额下注。看牌不消耗行动次数。牌桌会标记「已看牌 / 未看牌」。</li>`+
-    `<li><b>跟注</b>：支付当前注对应的分数（明跟按当前注，暗跟按当前注一半），继续游戏。</li>`+
-    `<li><b>加注</b>：把当前注提高到更高金额，可选预设档位（${levels}）或输入自定义金额；必须高于当前注，最高封顶 ${cap} 分。未看牌也可以暗加，暗加同样抬高当前注：例如暗加到 2 分后，暗跟最低 1 分、明跟最低 2 分。</li>`+
-    `<li><b>比牌</b>：需先看牌，支付当前注 × 2；与指定对手比牌，输家弃牌，赢家继续；牌型完全相同时，发起比牌者判负。</li>`+
+    `<li><b>看牌</b>：未看牌时按暗注下注；看牌后按明注下注，明注 = 当前暗注 × 2。看牌不消耗行动次数。牌桌会标记「已看牌 / 未看牌」。</li>`+
+    `<li><b>跟注</b>：暗跟支付当前暗注，明跟支付当前暗注 × 2，继续游戏。</li>`+
+    `<li><b>加注</b>：提高当前暗注档位，可选预设档位（${levels}）或输入自定义金额；必须高于当前暗注，最高封顶 ${cap} 分（明注最高 ${cap*2} 分）。未看牌也可以暗加，暗加同样抬高当前暗注：例如暗加到 2 分后，暗跟最低 2 分、明跟最低 4 分；看牌后加注到 2 分则需支付 4 分。</li>`+
+    `<li><b>比牌 / 暗开</b>：看牌后随时可以比牌；未看牌也可以「暗开」别人，但必须从第 2 轮开始（第一轮不能暗开）。比牌或暗开支付当前暗注 × 2，暗开后会变为已看牌；输家弃牌，赢家继续；牌型完全相同时，发起比牌者判负。</li>`+
     `<li><b>弃牌</b>：放弃本局，已下注不退。</li>`+
     `<li><b>结算</b>：只剩 1 名未弃牌玩家时，该玩家赢走全部底池；达到回合上限则自动摊牌，牌型最大者获胜。</li>`+
     `</ul>`;

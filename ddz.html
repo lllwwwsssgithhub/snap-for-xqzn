@@ -2,11 +2,12 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <title>斗地主 · 局域网版</title>
 <style>
 *{box-sizing:border-box}
-html{background:#fff}
+html{background:#fff;-webkit-text-size-adjust:100%}
 body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;color:#212529;-webkit-tap-highlight-color:transparent}
 .hidden{display:none!important}
 button{cursor:pointer;border:0;border-radius:10px;padding:0 16px;min-height:44px;font-size:16px;background:#4f7cff;color:#fff}
@@ -119,7 +120,7 @@ h4{margin:0 0 8px}
 #emojiPanel .stk{width:60px;height:60px;object-fit:contain;margin:3px;cursor:pointer;vertical-align:middle;border-radius:6px}
 #emojiPanel .empty{color:#999;font-size:12px;padding:4px 2px}
 #result{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:40;padding:14px}
-#resultBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(430px,94vw);max-height:92vh;overflow:auto}
+#resultBox{background:#fff;color:#222;border-radius:14px;padding:18px;width:min(430px,94vw);max-height:92vh;max-height:92dvh;overflow:auto;-webkit-overflow-scrolling:touch}
 #resultBox h3{margin:0 0 10px;font-size:22px;text-align:center}
 #resultBox .win{color:#1a7f37}
 #resultBox .lose{color:#c92a2a}
@@ -128,7 +129,7 @@ h4{margin:0 0 8px}
 #resultBox td:last-child{text-align:right;font-weight:700}
 #resultBox .plus{color:#1a7f37}
 #resultBox .minus{color:#c92a2a}
-#resultBox .btns{display:flex;gap:8px;justify-content:center;margin-top:12px}
+#resultBox .btns{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
 #resultBox .resTitle{font-weight:700;margin:10px 0 6px;font-size:15px}
 #resultBox .resHand{margin-bottom:8px}
 #resultBox .resWho{font-size:13px;color:#495057;margin-bottom:4px}
@@ -158,18 +159,33 @@ h4{margin:0 0 8px}
   #side{grid-column:1/4;grid-row:5;max-height:340px}
 }
 @media(max-width:700px){
-  #table{grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto auto auto;height:auto;min-height:100vh}
-  #top{grid-column:1/3}
+  body{padding-bottom:env(safe-area-inset-bottom)}
+  #lobby{margin:2vh auto;padding:16px;width:94%}
+  #lobby h1{font-size:24px}
+  #lobby .panel.row input{min-width:0}
+  #table{grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto auto auto;height:auto;min-height:100vh;min-height:100dvh;padding:6px;gap:6px}
+  #top{grid-column:1/3;padding:6px 8px;gap:6px}
+  #roomInfo{font-size:14px}
+  #multInfo{font-size:13px}
   #oppL{grid-column:1;grid-row:2}
   #oppR{grid-column:2;grid-row:2}
-  #center{grid-column:1/3;grid-row:3;min-height:120px}
-  .seat.me{grid-column:1/3;grid-row:4}
-  #actions{grid-column:1/3;grid-row:5}
+  #center{grid-column:1/3;grid-row:3;min-height:120px;padding:8px}
+  .seat.me{grid-column:1/3;grid-row:4;padding:8px}
+  #actions{grid-column:1/3;grid-row:5;gap:6px}
+  #actions button{min-width:76px;padding:0 12px;font-size:15px}
   #side{grid-column:1/3;grid-row:6;max-height:320px}
+  .seat{padding:8px;font-size:13px}
+  .seat .nm{font-size:14px}
   .card{width:46px;height:66px}
   .card .r{font-size:17px}
   #centerCards .card{width:40px;height:56px}
   #bottom .card{width:30px;height:42px}
+  #hand{padding:18px 4px 4px;min-height:96px;-webkit-overflow-scrolling:touch}
+  #chatForm input{font-size:16px;min-height:42px}
+  #chatForm button{min-height:42px}
+  #resultBox{padding:14px}
+  #resultBox h3{font-size:20px}
+  #resultBox table{font-size:14px}
 }
 /* 横屏手机等矮窗口：整体缩小，保证手牌和按钮都在一屏内 */
 @media (max-height:520px) and (min-width:701px){
@@ -296,7 +312,8 @@ function fitHand(){
   const maxW = matchMedia('(max-height:520px) and (min-width:701px)').matches ? 42
              : (matchMedia('(max-width:700px)').matches ? 46 : 52);
   const gap = n > 16 ? 2 : 4;
-  const w = Math.max(18, Math.min(maxW, Math.floor((avail - gap*(n-1)) / n)));
+  const minW = matchMedia('(max-width:700px)').matches ? 32 : 18;
+  const w = Math.max(minW, Math.min(maxW, Math.floor((avail - gap*(n-1)) / n)));
   el.style.gap = gap + 'px';
   el.style.setProperty('--cw', w + 'px');
 }
