@@ -237,6 +237,29 @@ h4{margin:0 0 8px}
 @media (max-height:520px) and (min-width:701px) and (max-width:960px){
   #side{max-height:150px}
 }
+/* 出牌动画 + 剩牌火花提示 */
+@keyframes pop{0%{transform:scale(.4) rotate(-8deg);opacity:0}100%{transform:none;opacity:1}}
+@keyframes slamThrow{0%{transform:translate(var(--fx,0px),var(--fy,0px)) scale(1.65) rotate(var(--fr,0deg));opacity:.45}55%{transform:translate(0,0) scale(1.1,.84) rotate(0);opacity:1}72%{transform:translate(0,-8px) scale(.95,1.06)}88%{transform:translate(0,2px) scale(1.02,.99)}100%{transform:none;opacity:1}}
+@keyframes boom{0%{box-shadow:inset 0 0 0 0 #ffd43b00;transform:none}18%{box-shadow:inset 0 0 90px 14px #ffd43b99;transform:translateY(2px) scale(.996)}55%{box-shadow:inset 0 0 40px 4px #ffd43b44;transform:none}100%{box-shadow:inset 0 0 0 0 #ffd43b00;transform:none}}
+@keyframes burst{0%{opacity:.9;transform:scale(.5)}100%{opacity:0;transform:scale(1.18)}}
+@keyframes hotPulse{0%,100%{box-shadow:0 0 6px #ff922b;transform:scale(1)}50%{box-shadow:0 0 16px #ff6b00,0 0 26px #ff922b88;transform:scale(1.07)}}
+@keyframes sparkUp{0%{transform:translate(-50%,2px) scale(.7);opacity:0}25%{opacity:1}100%{transform:translate(-50%,-16px) scale(.2);opacity:0}}
+#center{position:relative}
+/* 出牌从各自方向甩向中心：我在下方，右家在右侧，左家在左侧 */
+#centerCards.fr-me .card{--fx:0px;--fy:150px;--fr:9deg}
+#centerCards.fr-right .card{--fx:240px;--fy:-40px;--fr:24deg}
+#centerCards.fr-left .card{--fx:-240px;--fy:-40px;--fr:-24deg}
+#centerCards .card{animation:slamThrow .5s cubic-bezier(.22,.8,.3,1) both;animation-delay:calc(var(--i,0) * 55ms)}
+.seat .act .card{animation:pop .3s cubic-bezier(.18,1.35,.42,1) both;animation-delay:calc(var(--i,0) * 45ms)}
+#center.boom{animation:boom .62s ease-out .18s both}
+#center.boom::after{content:"";position:absolute;inset:0;border-radius:12px;pointer-events:none;background:radial-gradient(circle at 50% 50%,#ffd43b66,transparent 62%);animation:burst .45s ease-out .16s both}
+#center.boom #centerMsg{animation:pop .3s ease-out}
+.cnt{display:inline-block;min-width:20px;padding:0 6px;margin-left:2px;border-radius:9px;background:#e9edf5;color:#212529;font-weight:700;line-height:18px;text-align:center;transition:transform .2s}
+.cnt.hot{position:relative;color:#fff;background:linear-gradient(180deg,#ffa94d,#e8590c);animation:hotPulse 1s ease-in-out infinite}
+.cnt.hot::before,.cnt.hot::after{content:"";position:absolute;left:50%;bottom:100%;width:6px;height:6px;border-radius:50%;background:radial-gradient(circle,#ffe066,#ff922b);filter:blur(.5px);animation:sparkUp 1.05s linear infinite}
+.cnt.hot::after{left:28%;width:5px;height:5px;animation-delay:.45s}
+body.wp .cnt{background:#ffffff26;color:#f1f3f5}
+body.wp .cnt.hot{background:linear-gradient(180deg,#ffa94d,#e8590c);color:#fff}
 /* 背景壁纸 */
 body.wp{background:transparent}
 body.wp::before{content:"";position:fixed;inset:0;z-index:-2;background-image:var(--wp-img);background-size:cover;background-position:center;background-repeat:no-repeat}
@@ -351,7 +374,7 @@ const PHASE = {waiting:'等待玩家', bidding:'叫分中', playing:'出牌中',
 
 let cid = sessionStorage.getItem('ddz_cid');
 if(!cid){ cid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('ddz_cid', cid); }
-let state = null, clockOffset = 0, sel = new Set(), hintIdx = 0, hintKey = '', chain = Promise.resolve();
+let state = null, clockOffset = 0, sel = new Set(), hintIdx = 0, hintKey = '', chain = Promise.resolve(), lastPlayKey = '';
 let curRoom = null, stickers = [];
 
 $('nameInput').value = localStorage.getItem('ddz_name') || '';
@@ -373,10 +396,11 @@ const PIPS = {
   9:[[26,8,0],[74,8,0],[26,36,0],[74,36,0],[50,50,0],[26,64,1],[74,64,1],[26,92,1],[74,92,1]],
   10:[[26,8,0],[74,8,0],[50,30,0],[26,36,0],[74,36,0],[26,64,1],[74,64,1],[50,70,1],[26,92,1],[74,92,1]]
 };
-function cardHTML(c, cls){
+function cardHTML(c, cls, i){
+  const ord = ` style="--i:${i||0}"`;
   if(c>=52){
     const big = c===53;
-    return `<div class="card jk ${big?'big':'small'}${cls||''}" data-c="${c}"><span class="j">JOKER</span><span class="n">${big?'大王':'小王'}</span></div>`;
+    return `<div class="card jk ${big?'big':'small'}${cls||''}" data-c="${c}"${ord}><span class="j">JOKER</span><span class="n">${big?'大王':'小王'}</span></div>`;
   }
   const r=(c>>2)+3, s=c%4, red=(s===1||s===3), su=SU[s], rk=RT[r];
   const idx = `<span class="idx"><b class="r">${rk}</b><i class="s">${su}</i></span>`;
@@ -388,9 +412,9 @@ function cardHTML(c, cls){
     const pts = n===1 ? [[50,50,0]] : PIPS[n];
     body = `<span class="pips${n===1?' ace':''}">` + pts.map(p=>`<i class="p${p[2]?' inv':''}" style="left:${p[0]}%;top:${p[1]}%">${su}</i>`).join('') + `</span>`;
   }
-  return `<div class="card ${red?'red':'blk'}${cls||''}" data-c="${c}">${idx}${body}</div>`;
+  return `<div class="card ${red?'red':'blk'}${cls||''}" data-c="${c}"${ord}>${idx}${body}</div>`;
 }
-const cardsHTML = (list, cls) => (list||[]).map(c=>cardHTML(c, cls)).join('');
+const cardsHTML = (list, cls) => (list||[]).map((c,i)=>cardHTML(c, cls, i)).join('');
 
 // 手牌自适应：相邻牌轻微堆叠，按容器宽度缩放牌面，保证整手牌一次全部露出、不出横向滚动条
 function fitHand(){
@@ -558,7 +582,7 @@ function seatHTML(s, r, idx){
   const bids = s.bids && s.bids.length ? '叫分：' + s.bids.map(b=>b?b+'分':'不叫').join(' ') : '';
   const rm = s.bot && (r.phase==='waiting'||r.phase==='over') ? `<button class="ghost" data-act="rmbot" data-seat="${s.seat}">移除</button>` : '';
   return `<div class="nm">${esc(s.name)}${s.landlord?'<i class="tag">地主</i>':''}${s.bot?`<i class="tag ${s.ai?'ai':'bot'}">${s.ai?'AI':'电脑'}</i>`:''}${!s.bot&&s.gone?'<i class="tag off">已离开</i>':''}${!s.bot&&!s.gone&&s.auto?'<i class="tag bot">托管</i>':''}${!s.bot&&!s.gone&&!s.online?'<i class="tag off">离线</i>':''}${r.phase==='over'&&(s.again||s.bot)?'<i class="tag ok">已准备</i>':''}</div>`+
-    `<div class="sc">积分 ${s.score} · 剩 ${s.count} 张</div><div class="bids">${bids}</div><div class="cd" id="cd${idx}"></div><div class="act">${act}${rm}</div>`;
+    `<div class="sc">积分 ${s.score} · 剩 <b class="cnt${s.count>0&&s.count<=3?' hot':''}">${s.count}</b> 张</div><div class="bids">${bids}</div><div class="cd" id="cd${idx}"></div><div class="act">${act}${rm}</div>`;
 }
 
 function render(){
@@ -588,7 +612,20 @@ function render(){
     if(r.last){ msg = `${esc(seats[r.last.seat].name)} 出牌`; cards = cardsHTML(r.last.cards); }
     else msg = r.turn===me ? '轮到你首出' : `等待 ${esc(seats[r.turn].name)} 出牌`;
   } else msg = '本局结束';
-  setHTML($('centerMsg'), msg); setHTML($('centerCards'), cards);
+  // 出牌方向：我自己从下方甩出，右家从右侧，左家从左侧
+  const ccEl = $('centerCards');
+  if(r.last && r.last.cards && r.last.cards.length){
+    const ls = r.last.seat;
+    ccEl.className = 'fr-' + (ls === me ? 'me' : (ls === (me + 1) % 3 ? 'right' : 'left'));
+  } else ccEl.className = '';
+  setHTML($('centerMsg'), msg); setHTML(ccEl, cards);
+  // 出牌冲击特效：出牌内容变化时给中央区来一下金光+回弹
+  const lk = (r.last && r.last.cards && r.last.cards.length) ? r.last.seat + ':' + r.last.cards.join(',') : '';
+  if(lk && lk !== lastPlayKey){
+    lastPlayKey = lk;
+    const ce = $('center');
+    ce.classList.remove('boom'); void ce.offsetWidth; ce.classList.add('boom');
+  } else if(!lk) lastPlayKey = '';
 
   // 手牌（按大小从大到小）
   const hand = (r.hand||[]).slice().sort((a,b)=> rankOf(b)-rankOf(a) || a-b);
