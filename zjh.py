@@ -381,7 +381,7 @@ class Game:
         return None
 
     def item_pool(self):
-        """当前可选的牌池：场上所有玩家手牌之外的牌。"""
+        """当前可选的牌池：场上所有玩家手牌之外的牌（已弃牌玩家的手牌视为已弃用，不在牌池内）。"""
         used = set()
         for h in self.hands:
             used.update(h)
@@ -402,20 +402,6 @@ class Game:
             return "「%s」本局已用完" % ITEM_NAMES[kind]
         return None
 
-    def _parse_item_cards(self, cards):
-        if not isinstance(cards, (list, tuple)) or len(cards) != 3:
-            return None, "请选择 3 张牌"
-        try:
-            cs = [int(c) for c in cards]
-        except (TypeError, ValueError):
-            return None, "牌面无效"
-        if len(set(cs)) != 3 or any(c < 0 or c > 51 for c in cs):
-            return None, "请选择 3 张不同的牌"
-        pool = set(self.item_pool())
-        if any(c not in pool for c in cs):
-            return None, "所选牌已被场上玩家持有，请重新选择"
-        return cs, None
-
     def use_item_self(self, seat, cards=None):
         """偷天换日：从牌池随机抽 3 张牌替换自己的手牌（使用后视为已看牌）。"""
         err = self._item_check(seat, "self")
@@ -431,8 +417,12 @@ class Game:
         self.last = {"seat": seat, "type": "item_self", "name": ITEM_NAMES["self"]}
         return None
 
-    def use_item_other(self, seat, target, cards):
-        """移花接木：用牌池中的 3 张牌替换一名未弃牌对手的手牌。"""
+    def use_item_other(self, seat, target, cards=None):
+        """移花接木：从牌池随机抽 3 张牌替换一名未弃牌对手的手牌。
+
+        替换后对方回到“未看牌”状态（之前看过或换过牌的认知作废），
+        直到对方再次开牌才会看到新牌；同一目标多次被道具作用时，只生效最后一次。
+        """
         err = self._item_check(seat, "other")
         if err:
             return err
@@ -444,10 +434,12 @@ class Game:
             return "目标玩家无效"
         if not self.alive[target]:
             return "对方已弃牌"
-        cs, err = self._parse_item_cards(cards)
-        if err:
-            return err
+        pool = self.item_pool()
+        if len(pool) < 3:
+            return "牌池剩余牌不足 3 张"
+        cs = self.rng.sample(pool, 3)
         self.hands[target] = sorted(cs)
+        self.seen[target] = False
         self.items_left[seat]["other"] -= 1
         self.last = {"seat": seat, "type": "item_other", "target": target, "name": ITEM_NAMES["other"]}
         return None

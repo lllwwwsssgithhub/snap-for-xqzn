@@ -72,25 +72,17 @@ h4{margin:0 0 8px}
 .tag.ok{background:#51cf66;color:#fff}
 .tag.seen{background:#5f3dc4;color:#fff;font-weight:700}
 .tag.dark{background:#dee2e6;color:#343a40}
-/* 牌桌座位：3 张牌悬在座位框正下方（框外），正面=已看牌（金边奶油色牌面+花色），牌背=未看牌（紫底金边） */
+/* 牌桌座位：3 张牌悬在座位框正下方（框外），金色眼睛牌=已看牌（非扑克内容），紫底牌背=未看牌 */
 .miniHand{position:absolute;left:50%;top:100%;transform:translateX(-50%);display:flex;gap:4px;margin-top:6px;pointer-events:none;z-index:2;filter:drop-shadow(0 3px 7px #0009)}
 .miniHand i{position:relative;display:block;width:24px;height:34px;border-radius:4px;font-style:normal}
-.miniHand.seen i{background:linear-gradient(160deg,#fffef7 0%,#fff4d6 55%,#ffe7a8 100%);border:2px solid #d4a017;box-shadow:0 0 9px #ffd43baa,inset 0 0 0 1px #ffffffcc}
-.miniHand.seen i::before{position:absolute;left:2px;top:0;font:900 10px/1.1 Georgia,"Times New Roman",serif;color:#e03131}
-.miniHand.seen i::after{position:absolute;left:0;right:0;top:10px;text-align:center;font-size:15px;line-height:1;text-shadow:0 1px 0 #fff}
-.miniHand.seen i:nth-child(1)::before{content:"A";color:#e03131}
-.miniHand.seen i:nth-child(1)::after{content:"♥";color:#e03131}
-.miniHand.seen i:nth-child(2)::before{content:"K";color:#212529}
-.miniHand.seen i:nth-child(2)::after{content:"♠";color:#212529}
-.miniHand.seen i:nth-child(3)::before{content:"Q";color:#e03131}
-.miniHand.seen i:nth-child(3)::after{content:"♦";color:#e03131}
+.miniHand.seen i{background:linear-gradient(160deg,#fffbe8 0%,#ffedb0 55%,#ffd43b 100%);border:2px solid #d4a017;box-shadow:0 0 9px #ffd43bcc,inset 0 0 0 1px #ffffffdd}
+.miniHand.seen i::after{content:"👁";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;filter:drop-shadow(0 1px 1px #b0890080)}
 .miniHand.dark i{background:repeating-linear-gradient(45deg,#5f3dc4 0 3px,#4629a0 3px 6px);border:2px solid #ffd43b;box-shadow:0 0 8px #5f3dc488,inset 0 0 0 1px #ffffff40}
 .miniHand.dark i::after{content:"";position:absolute;inset:2px;border:1px solid #ffd43b99;border-radius:2px;background:radial-gradient(circle at 50% 50%,#ffd43b66 0 2px,transparent 2.5px)}
 .seat.me .miniHand{top:auto;bottom:100%;margin:0 0 6px}
 @media(max-width:700px){
   .miniHand i{width:19px;height:27px}
-  .miniHand.seen i::before{font-size:8px}
-  .miniHand.seen i::after{top:8px;font-size:12px}
+  .miniHand.seen i::after{font-size:12px}
 }
 .tag.fold{background:#e03131;color:#fff;font-weight:700}
 .tag.out{background:#a61e4d;color:#fff;font-weight:700}
@@ -162,15 +154,8 @@ h4{margin:0 0 8px}
 .reviveOptions .rvD{font-size:12.5px;color:#666;font-weight:400}
 /* 道具赛道具 */
 #actions button.item{background:linear-gradient(180deg,#ffe066,#ffc078);border:1px solid #f59f00;color:#664d00;font-weight:700}
-.itemPicked{display:flex;gap:6px;justify-content:center;align-items:center;min-height:80px;padding:4px 0}
-.itemPicked .card{width:52px;height:74px;cursor:pointer}
-.itemPool{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px;max-height:34vh;max-height:34dvh;overflow-y:auto;padding:8px;border:1px solid #e9ecef;border-radius:10px;background:#f8f9fa;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-.itemPool .card{width:100%;max-width:52px;height:auto;aspect-ratio:52/74;cursor:pointer;justify-self:center}
-.itemPool .card:hover{outline:2px solid #f59f00;transform:translateY(-2px)}
 #itemModal .modalBox{width:min(94vw,560px);max-width:560px}
 #itemModal .raisePresets button.active{background:#ffd43b;border-color:#f59f00;color:#664d00;font-weight:700}
-body.wp .itemPool{background:#ffffff14;border-color:#ffffff26}
-body.wp .itemPool .card{background:#fff}
 .rules{font-size:15px;line-height:1.75}
 .rules ul{margin:0;padding-left:20px}
 .rules li{margin-bottom:7px}
@@ -553,8 +538,6 @@ body.wp .rules b{color:#ffc078}
   <div class="modalHead"><h3 id="itemTitle">道具</h3><button class="ghost" data-close="itemModal">关闭</button></div>
   <div id="itemInfo" class="modalTip"></div>
   <div id="itemTargets" class="raisePresets"></div>
-  <div id="itemPicked" class="itemPicked"></div>
-  <div id="itemPool" class="itemPool"></div>
   <div class="btns" style="display:flex;gap:8px;justify-content:center;margin-top:10px"><button id="itemConfirm" type="button" disabled>确认使用</button></div>
   <div class="modalTip" id="itemHint"></div>
 </div></div>
@@ -972,17 +955,17 @@ function fxOnState(r, me){
   } else if(r.phase === 'playing'){
     if(fresh.some(t=>t.indexOf('比牌') >= 0)) fxCompare();
     if(potAdd > 0) firePot(potAdd);
-    // 道具使用：全员播报特效（大字 + 紫金光效 + 撒花）
+    // 道具使用：日志仅自己可见，因此只有使用者自己看到效果
     if(itemLogs.length){
       itemLogs.forEach((t, i)=>{
         const m = String(t).match(/^(\S+)\s*使用道具「([^」]+)」/);
-        const actor = m ? m[1] : '';
+        const actor = (m && m[1] !== '你') ? m[1] : '';
         const name = m ? m[2] : '道具';
         setTimeout(()=>fxItem(name, actor), i * 1000);
       });
     }
   }
-  // 道具奖励播报：天降 / 大赢家 / 连胜 / 连败补偿，全员可见
+  // 道具奖励播报：天降 / 大赢家 / 连胜，全员可见
   if(rewardLogs.length){
     const base = overNow ? 1300 : 0;
     rewardLogs.forEach((t, i)=>{
@@ -1156,7 +1139,7 @@ function renderActions(r, me){
     if(r.items_enabled && s && !s.empty && !s.bot){
       const it = (state.you && state.you.items) || {self:0, other:0};
       h += `<button class="item" data-act="itemSelf"${mine && it.self>0?'':' disabled'} title="偷天换日：随机从牌池抽取 3 张牌替换自己的手牌，使用后视为已看牌">偷天换日 ×${it.self}</button>`;
-      h += `<button class="item" data-act="itemOther"${mine && it.other>0?'':' disabled'} title="移花接木：从牌池选 3 张牌替换一名未弃牌对手的手牌">移花接木 ×${it.other}</button>`;
+      h += `<button class="item" data-act="itemOther"${mine && it.other>0?'':' disabled'} title="移花接木：选择一名未弃牌对手，随机从牌池抽取 3 张牌替换其手牌（仅自己可见，对方开牌才会发现）">移花接木 ×${it.other}</button>`;
     }
     h += tg + `<button class="ghost" data-act="leave">离开房间</button>`;
   } else {
@@ -1307,75 +1290,46 @@ $('reviveOptions').onclick = e=>{
   post('zjh_revive', {choice});
 };
 /* ---------- 道具赛道具：偷天换日 / 移花接木 ---------- */
-let itemKind = '', itemPicked = [], itemTarget = null;
+let itemTarget = null;
 function canUseItemNow(){
   const r = state && state.room;
   if(!r || r.phase!=='playing' || !r.items_enabled) return false;
   const s = r.seats[r.you_seat];
   return !!(s && !s.empty && r.turn===r.you_seat && s.alive && !s.folded);
 }
-function openItemModal(kind){
+function openItemModal(){
   if(!canUseItemNow()) return;
   const it = (state.you && state.you.items) || {self:0, other:0};
-  if((it[kind]||0) <= 0){ toast('该道具本局已用完'); return; }
-  itemKind = kind; itemPicked = []; itemTarget = null;
+  if((it.other||0) <= 0){ toast('该道具本局已用完'); return; }
+  itemTarget = null;
   renderItemModal();
   $('itemModal').classList.remove('hidden');
 }
 function renderItemModal(){
   const r = state && state.room; if(!r) return;
   const me = r.you_seat;
-  const pool = (r.item_pool || []).filter(c=>!itemPicked.includes(c));
-  $('itemTitle').textContent = itemKind==='self' ? '道具 · 偷天换日' : '道具 · 移花接木';
-  $('itemInfo').textContent = itemKind==='self'
-    ? '选择 3 张牌替换自己的手牌（不能是场上玩家已持有的牌）；使用后视为已看牌，不消耗本回合行动。'
-    : '选择一名对手与 3 张牌替换对方的手牌（不能是场上玩家已持有的牌）；不消耗本回合行动。';
-  if(itemKind==='other'){
-    const targets = r.seats.filter(o=>o && !o.empty && o.alive && o.seat!==me);
-    $('itemTargets').style.display = '';
-    setHTML($('itemTargets'), targets.map(o=>
-      `<button type="button" data-item-target="${o.seat}" class="${itemTarget===o.seat?'active':''}">${esc(o.name)}${itemTarget===o.seat?' ✓':''}</button>`).join('') ||
-      '<span class="modalTip">没有可更换手牌的对手</span>');
-  } else {
-    $('itemTargets').style.display = 'none';
-    setHTML($('itemTargets'), '');
-  }
-  setHTML($('itemPicked'), itemPicked.length
-    ? itemPicked.map(c=>cardHTML(c)).join('')
-    : '<span class="modalTip">已选 0/3 张，请点击下方牌池选择（点击已选牌可取消）</span>');
-  setHTML($('itemPool'), pool.map(c=>cardHTML(c)).join(''));
-  $('itemConfirm').disabled = !(itemPicked.length===3 && (itemKind!=='other' || itemTarget!=null));
-  $('itemHint').textContent = `牌池剩余 ${pool.length} 张可选（已排除场上玩家手牌）` +
-    (itemKind==='other' && itemTarget==null ? ' · 请先选择更换目标' : '');
+  $('itemTitle').textContent = '道具 · 移花接木';
+  $('itemInfo').textContent = '选择一名未弃牌的对手，系统会从剩余牌池随机抽取 3 张牌替换其手牌（牌池已排除场上玩家手牌与已弃用牌）。不消耗本回合行动，对方不会收到任何提示。';
+  const targets = r.seats.filter(o=>o && !o.empty && o.alive && o.seat!==me);
+  $('itemTargets').style.display = '';
+  setHTML($('itemTargets'), targets.map(o=>
+    `<button type="button" data-item-target="${o.seat}" class="${itemTarget===o.seat?'active':''}">${esc(o.name)}${itemTarget===o.seat?' ✓':''}</button>`).join('') ||
+    '<span class="modalTip">没有可更换手牌的对手</span>');
+  $('itemConfirm').disabled = itemTarget == null;
+  $('itemHint').textContent = itemTarget == null
+    ? '请选择要更换手牌的对手'
+    : '换牌结果随机，仅自己可见；对方直到再次开牌/看牌才会发现牌被换了。';
 }
-$('itemPool').onclick = e=>{
-  const el = e.target.closest('.card'); if(!el) return;
-  const c = +el.dataset.c;
-  if(itemPicked.includes(c)) itemPicked = itemPicked.filter(x=>x!==c);
-  else if(itemPicked.length >= 3){ toast('最多选择 3 张牌'); return; }
-  else itemPicked.push(c);
-  renderItemModal();
-};
-$('itemPicked').onclick = e=>{
-  const el = e.target.closest('.card'); if(!el) return;
-  itemPicked = itemPicked.filter(x=>x!==+el.dataset.c);
-  renderItemModal();
-};
 $('itemTargets').onclick = e=>{
   const b = e.target.closest('button[data-item-target]'); if(!b) return;
   itemTarget = +b.dataset.itemTarget;
   renderItemModal();
 };
 $('itemConfirm').onclick = ()=>{
-  if(itemPicked.length !== 3) return;
-  const payload = {kind:itemKind, cards:itemPicked.slice()};
-  if(itemKind==='other'){
-    if(itemTarget==null) return;
-    payload.target = itemTarget;
-  }
-  post('zjh_item', payload).then(()=>{
+  if(itemTarget == null) return;
+  post('zjh_item', {kind:'other', target:itemTarget}).then(()=>{
     $('itemModal').classList.add('hidden');
-    itemKind = ''; itemPicked = []; itemTarget = null;
+    itemTarget = null;
   });
 };
 function openRulesModal(){
@@ -1389,7 +1343,7 @@ function openRulesModal(){
     `<ul>`+
     `<li><b>人数与开局</b>：2-10 人，每人每局自动交底注 ${base} 分（底分 = 本场底注，所有下注档位按底分计算）；房内至少 2 人后可点「开始游戏」，满 10 人自动开局。</li>`+
     `<li><b>牌型大小</b>（由大到小）：豹子 &gt; 同花顺 &gt; 同花 &gt; 顺子 &gt; 对子 &gt; 散牌；A-2-3 是最小顺子/同花顺。同牌型先比点数，再比花色 ♠ &gt; ♥ &gt; ♣ &gt; ♦。</li>`+
-    `<li><b>看牌</b>：未看牌时按暗注下注；看牌后按明注下注，明注 = 当前暗注 × 2。看牌不消耗行动次数。牌桌上的每个座位用 3 张小牌表示：<b>亮出白色牌面</b>为已看牌，<b>紫色牌背</b>为未看牌。</li>`+
+    `<li><b>看牌</b>：未看牌时按暗注下注；看牌后按明注下注，明注 = 当前暗注 × 2。看牌不消耗行动次数。牌桌上的每个座位用 3 张图标表示：<b>金色眼睛</b>为已看牌，<b>紫色牌背</b>为未看牌。</li>`+
     `<li><b>跟注</b>：暗跟支付当前暗注，明跟支付当前暗注 × 2，继续游戏；支付额不能超过自己当前已有的剩余积分（积分不足时无法跟注）。</li>`+
     `<li><b>加注</b>：提高当前暗注档位，可选预设档位（${levels}）或输入任意自定义金额；必须高于当前暗注。下注上限不能超过自己已有的剩余积分：暗牌加注到 X 分需支付 X 分（X ≤ 剩余积分），看牌后加注到 X 分需支付 X × 2 分（X × 2 ≤ 剩余积分），没有其他固定上限。例如暗加到 ${exLevel} 分后，暗跟最低 ${exLevel} 分、明跟最低 ${exLevel*2} 分；看牌后加注到 ${exLevel} 分则需支付 ${exLevel*2} 分。</li>`+
     `<li><b>比牌 / 暗开</b>：看牌后可与已看牌玩家比牌；暗牌不能作为被动方（任何人不能开暗牌），只有在未弃牌玩家只剩两人时才可开暗牌。未看牌主动暗开需从第 3 轮开始（前两轮不能暗开）。比牌或暗开支付当前暗注 × 2，同样不能超过自己的剩余积分；暗开后胜者保持暗牌状态，输家出局；牌型完全相同时，发起比牌者判负。</li>`+
@@ -1397,8 +1351,8 @@ function openRulesModal(){
     `<li><b>结算</b>：只剩 1 名未弃牌玩家时，该玩家赢走全部底池；轮数不设上限，可一直跟注、加注、比牌直到只剩一人。</li>`+
     `<li><b>场次与积分</b>：进入炸金花可选择三种模式：高端局（初始 10000 分，底分 50 分）、路边一条（初始 1000 分，底分 10 分）、道具赛（初始 1000000 分，底分 100 分）。所有下注（跟注、加注、比牌）都不能超过自己当前已有的积分，自定义加注也没有其他固定上限。<br>积分首次归零时，真人玩家需选择：<b>① 离开房间</b>——移出本场并禁玩 10 分钟；<b>② 再拿一次积分</b>——可选轻量续命（领初始积分的 50%，10 局内达到初始积分的 100%）、标准续命（领 100%，10 局内达到 150%）、高额续命（领 200%，10 局内达到 300%），领得越多目标越高。未在 10 局内达标、挑战期间积分归零，或使用续命后积分再次归零，都会被移出本场并禁玩 30 分钟。每场仅有一次续命机会；电脑不会离场，积分归零会随机切换为另一种人机模式并补充该场初始积分。</li>`+
     `<li><b>电脑人机模式</b>：电脑进入房间时随机分配三种模式之一，并在座位框用彩色标签显示——<b style="color:#7048e8">强随机</b>（操作随机性高、跟注阈值波动大、偶尔随机跟/加/比/弃）、<b style="color:#e8590c">弱随机·激进</b>（波动小但更爱加注、诈唬和比牌）、<b style="color:#1971c2">弱随机·保守</b>（波动小、弃牌和加注更谨慎）。</li>`+
-    `<li><b>道具赛专属道具</b>：仅道具赛模式提供，「<b>偷天换日</b>」（换自己的手牌）与「<b>移花接木</b>」（换对手的手牌）两种道具，跨局累计不会清零。道具只能在自己行动时使用，使用后不消耗本回合行动（仍需跟注/加注/比牌/弃牌）。<b>偷天换日</b>：随机从牌池（场上所有玩家都未持有的牌）中抽取 3 张替换自己的手牌，使用后视为已看牌。<b>移花接木</b>：选择一名未弃牌的对手，从同一牌池中选择 3 张牌替换对方的手牌。</li>`+
-    `<li><b>道具获取方式</b>：①入座初始每种各 1 个；②<b>天降道具</b>——每隔 2~4 局随机触发，随机 1~2 名玩家各获得 1~2 个随机道具；③<b>大赢家奖励</b>——单局净赢达到底注的 10 倍（道具赛为 1000 分）奖励 1 个随机道具；④<b>连胜奖励</b>——每取得 3 连胜奖励 1 个随机道具；⑤<b>连败补偿</b>——连续 2 局未胜补偿 1 个随机道具。所有奖励全场公开播报。</li>`+
+    `<li><b>道具赛专属道具</b>：仅道具赛模式提供，「<b>偷天换日</b>」（换自己的手牌）与「<b>移花接木</b>」（换对手的手牌）两种道具，跨局累计不会清零。道具只能在自己行动时使用，使用后不消耗本回合行动（仍需跟注/加注/比牌/弃牌）。<b>偷天换日</b>：随机从牌池（场上所有玩家都未持有的牌）中抽取 3 张替换自己的手牌，使用后视为已看牌。<b>移花接木</b>：选择一名未弃牌的对手，随机从同一牌池（已排除已弃用牌）抽取 3 张替换对方的手牌；对方回到未看牌状态，直到再次开牌/看牌才会发现被换牌。道具使用的特效与日志只有自己可见，别人看不到；同一目标被多个道具作用时，只生效最后一个道具。</li>`+
+    `<li><b>道具获取方式</b>：①入座初始每种各 1 个；②<b>天降道具</b>——每隔 2~4 局随机触发，全场共随机发放 1~2 个随机道具（获得者和道具种类均随机）；③<b>大赢家奖励</b>——单局净赢达到 50000 分奖励 1 个随机道具；④<b>连胜奖励</b>——每取得 3 连胜奖励 1 个随机道具。所有奖励全场公开播报。</li>`+
     `</ul>`;
   $('rulesModal').classList.remove('hidden');
 }
@@ -1444,7 +1398,7 @@ function onAction(e){
     if(confirm('偷天换日：随机从牌池抽取 3 张牌替换自己的手牌（使用后视为已看牌，不消耗本回合行动），确定使用？'))
       post('zjh_item', {kind:'self'});
   }
-  else if(act==='itemOther'){ openItemModal('other'); }
+  else if(act==='itemOther'){ openItemModal(); }
   else if(act==='call'){ post('zjh_call'); }
   else if(act==='raiseOpen'){ openRaiseModal(); }
   else if(act==='raise'){ post('zjh_raise',{stake:+b.dataset.stake}); }
