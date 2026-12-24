@@ -76,8 +76,16 @@ h4{margin:0 0 8px}
 .seat .act .card .n{font-size:8px}
 #center{grid-column:2;grid-row:2;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;min-height:152px;text-align:center}
 #centerMsg{font-size:16px}
+#playType{min-height:40px;display:inline-flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;letter-spacing:3px;padding:4px 22px;border-radius:999px;color:#664d00;background:linear-gradient(180deg,#ffe066,#ffc078);border:2px solid #f59f00;box-shadow:0 6px 20px #ff922b73,0 0 24px #ffd43b4d,inset 0 1px 0 #ffffffcc;opacity:0;transition:opacity .18s;white-space:nowrap;text-shadow:0 2px 0 #fff3bf}
+#playType.on{opacity:1;animation:typePop .42s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes typePop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.04);opacity:1}100%{transform:scale(1);opacity:1}}
+body.wp #playType{background:linear-gradient(180deg,#ffe066,#ffb057);color:#4a2c00;border-color:#ffd43b;box-shadow:0 6px 22px #ff922b8c,0 0 30px #ffd43b66,inset 0 1px 0 #ffffff8c;text-shadow:0 1px 0 #fff3bf}
 #centerCards{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
 #centerCards .card{width:66px;height:94px;--pip:12px;border-radius:10px;box-shadow:0 7px 18px #00000040,0 2px 4px #0002;transform-origin:50% 50%}
+#centerCards.many{gap:2px}
+#centerCards.many .card{width:54px;height:77px;--pip:10px}
+#centerCards.many .card .r{font-size:16px}
+#centerCards.many .card .s{font-size:9px}
 #centerCards .card .r{font-size:19px}
 #centerCards .card .s{font-size:11px}
 #hand{display:flex;gap:0;overflow-x:auto;padding:20px 4px 6px;min-height:104px}
@@ -207,6 +215,8 @@ h4{margin:0 0 8px}
   .card .r{font-size:clamp(12px,3.6vw,15px)}
   .card .s{font-size:clamp(7px,2.3vw,9px)}
   #centerCards .card{width:clamp(46px,13vw,58px);height:auto;aspect-ratio:66/94}
+  #centerCards.many .card{width:clamp(26px,7.8vw,30px)}
+  #playType{font-size:clamp(17px,5vw,21px);padding:3px 14px;min-height:32px;letter-spacing:2px}
   #bottom .card{width:clamp(24px,7.5vw,30px);height:auto;aspect-ratio:30/42}
   #hand{padding:clamp(14px,4vw,20px) 4px 4px;min-height:clamp(76px,14dvh,96px);-webkit-overflow-scrolling:touch}
   #chatLog{height:clamp(110px,20dvh,200px)}
@@ -405,7 +415,7 @@ body.wp #result{background:#0b1220b8}
     <button id="bgBtn" class="ghost" type="button" data-bg-open>壁纸</button>
   </div>
   <div id="oppL" class="seat"></div>
-  <div id="center"><div id="comboFx"></div><div id="comboPanel"></div><div id="centerMsg"></div><div id="centerCards"></div></div>
+  <div id="center"><div id="comboFx"></div><div id="comboPanel"></div><div id="centerMsg"></div><div id="playType"></div><div id="centerCards"></div></div>
   <div id="oppR" class="seat"></div>
   <div id="me" class="seat me">
     <div id="meInfo"></div>
@@ -470,9 +480,25 @@ function fireBomb(rocket){
   clearTimeout(fireBomb._t);
   fireBomb._t = setTimeout(() => { el.className = ''; tb.classList.remove('blast'); }, 1750);
 }
+/* 中央牌型名称：单顺子 / 双顺子（连对）/ 三顺（飞机）等，打出即弹出 */
+function showPlayType(last){
+  const el = $('playType');
+  if(!last || !last.kind){ setHTML(el, ''); el.classList.remove('on'); return; }
+  const nm = PLAY_NAMES[last.kind] || '出牌';
+  const cnt = (last.cards || []).length;
+  setHTML(el, nm + (cnt >= 5 ? ' · ' + cnt + ' 张' : ''));
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+}
 const RT = {3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'J',12:'Q',13:'K',14:'A',15:'2'};
 const SU = ['♠','♥','♣','♦'];
 const PHASE = {waiting:'等待玩家', bidding:'叫分中', playing:'出牌中', over:'结算'};
+/* 牌型名称：单顺子 / 双顺子（连对）/ 三顺（飞机，可带单牌或对子） */
+const PLAY_NAMES = {
+  single:'单张', pair:'对子', triple:'三张', triple_single:'三带一', triple_pair:'三带一对',
+  straight:'单顺子', pair_straight:'双顺子（连对）', plane:'三顺（飞机）',
+  plane_single:'飞机带单牌', plane_pair:'飞机带对子',
+  four_two_single:'四带二', four_two_pair:'四带两对', bomb:'炸弹', rocket:'王炸'
+};
 
 let cid = sessionStorage.getItem('ddz_cid');
 if(!cid){ cid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('ddz_cid', cid); }
@@ -729,10 +755,12 @@ function render(){
       return cardHTML(c, '', i, `;--rot:${rot}deg;--dy:${dy}px`);
     }).join('');
   } else ccEl.className = '';
+  ccEl.classList.toggle('many', !!lk && r.last.cards.length > 7);
   setHTML($('centerMsg'), msg); setHTML(ccEl, cards);
   // 出牌冲击：中央金光 + 冲击波 + 整张牌桌抖一下
   if(lk && lk !== lastPlayKey){
     lastPlayKey = lk;
+    showPlayType(r.last);
     const ce = $('center'), tb = $('table');
     ce.classList.remove('boom'); void ce.offsetWidth; ce.classList.add('boom');
     tb.classList.remove('shake'); void tb.offsetWidth; tb.classList.add('shake');
@@ -748,6 +776,7 @@ function render(){
   } else if(!lk){
     // 两家都过牌后服务端会清空 last，此时仍是同一个人继续出牌，连打计数不能重置
     lastPlayKey = '';
+    showPlayType(null);
   }
   // 连打可视化：当前连打者座位高亮 + 统计面板
   for(const [el, idx] of [[$('oppL'),left],[$('oppR'),right],[$('me'),me]]){
