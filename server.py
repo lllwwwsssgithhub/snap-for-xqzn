@@ -781,6 +781,7 @@ DDZ_BID_SEC = max(1.0, float(os.environ.get("DDZ_BID_SEC", "15")))      # 叫分
 DDZ_PLAY_SEC = max(1.0, float(os.environ.get("DDZ_PLAY_SEC", "30")))    # 出牌超时
 DDZ_START_SEC = max(0.2, float(os.environ.get("DDZ_START_SEC", "2")))   # 满座后多久发牌
 DDZ_BOT_SEC = max(0.1, float(os.environ.get("DDZ_BOT_SEC", "1")))       # 电脑托管的出手间隔
+DDZ_HOLD_SEC = max(0.0, float(os.environ.get("DDZ_HOLD_SEC", "10.0")))  # 开局发牌+手收回后3秒整理牌序期间禁止任何人出牌
 DDZ_OFFLINE_SEC = max(1.0, float(os.environ.get("DDZ_OFFLINE_SEC", "20")))  # 等待/结算阶段离线座位保留时长
 
 ddz_players = {}         # cid -> DPlayer
@@ -823,6 +824,7 @@ class DRoom:
         self.deadline = 0.0
         self.phase_dur = 0.0
         self.start_at = 0.0     # 满座后自动发牌的时间点
+        self.play_at = 0.0      # 发牌/整理牌序结束、允许出牌的时间点
         self.round = 0
         self.bot_seq = 0
         self.ai_token = 0       # 每次设置倒计时自增，用来丢弃过期的 AI 结果
@@ -916,6 +918,11 @@ def ddz_arm(room):
         return
     seat = g.turn
     st = room.seats[seat] if 0 <= seat < 3 else None
+    if g.phase == "playing" and room.play_at and time.time() < room.play_at:
+        # 发牌 / 整理牌序阶段：先不启动任何行动（含电脑请求），到点再继续
+        room.deadline = room.play_at
+        room.phase_dur = 0.0
+        return
     dur = DDZ_BID_SEC if g.phase == "bidding" else DDZ_PLAY_SEC
     use_ai = bool(st is not None and st.auto and (st.bot or st.manual_auto or st.gone)
                   and ddz_ai.is_ready())
@@ -1029,6 +1036,7 @@ def ddz_start(room):
     room.game = ddz.Game(random.Random())
     room.phase = "bidding"
     room.start_at = 0.0
+    room.play_at = time.time() + DDZ_HOLD_SEC
     for st in room.seats:
         if st is not None:
             st.bids = []
@@ -1049,6 +1057,7 @@ def ddz_settle(room):
     room.deadline = 0.0
     room.phase_dur = 0.0
     room.start_at = 0.0
+    room.play_at = 0.0
     room.ai_token += 1
     room.ai_pending = None
     for i, st in enumerate(room.seats):
@@ -1190,6 +1199,8 @@ def ddz_do_bid(room, seat, score):
 
 def ddz_do_play(room, seat, cards):
     g = room.game
+    if room.play_at and time.time() < room.play_at:
+        return "发牌/整理牌序中，请稍候"
     err = g.play(seat, cards)
     if err:
         return err
@@ -1204,6 +1215,8 @@ def ddz_do_play(room, seat, cards):
 
 def ddz_do_pass(room, seat):
     g = room.game
+    if room.play_at and time.time() < room.play_at:
+        return "发牌/整理牌序中，请稍候"
     err = g.pass_turn(seat)
     if err:
         return err
@@ -1502,6 +1515,10 @@ def ddz_ticker():
                             changed = True
                     if ddz_dissolve_if_empty(room):
                         continue
+                elif room.phase == "playing" and room.play_at and now >= room.play_at:
+                    room.play_at = 0.0
+                    ddz_arm(room)
+                    changed = True
                 elif room.deadline and now >= room.deadline:
                     ddz_auto(room)
                     changed = True
@@ -2710,6 +2727,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if u.path == "/bg.js":
             self._file("bg.js", "application/javascript; charset=utf-8")
+            return
+        if u.path == "/hand.png":
+            self._file("hand.png", "image/png")
             return
         if self._auth_user() is None:
             if u.path in ("/", "/index.html", "/draw", "/draw.html", "/ddz", "/ddz.html",

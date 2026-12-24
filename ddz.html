@@ -383,23 +383,29 @@ body.wp #result{background:#0b1220b8}
 /* 发牌动作：荷官双手从正前方伸入，依次给三家发牌 */
 #dealFx{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
 #dealFx.hidden{display:none}
-.dhand{position:absolute;top:54px;width:calc(112px * var(--dh,1));height:calc(188px * var(--dh,1));opacity:0;transform:translateY(-74%);transition:transform .62s cubic-bezier(.16,1,.3,1),opacity .4s ease;-webkit-mask-image:linear-gradient(to bottom,#0000 0,#000 20%);mask-image:linear-gradient(to bottom,#0000 0,#000 20%)}
+.dhand{position:absolute;top:54px;z-index:2;width:calc(112px * var(--dh,1));height:calc(188px * var(--dh,1));opacity:0;transform:translateY(-74%);transition:transform .62s cubic-bezier(.16,1,.3,1),opacity .4s ease;-webkit-mask-image:linear-gradient(to bottom,#0000 0,#000 20%);mask-image:linear-gradient(to bottom,#0000 0,#000 20%)}
 #dealFx.on .dhand{opacity:1;transform:translateY(0)}
 .dhand.l{left:50%;margin-left:calc(-132px * var(--dh,1) - var(--dfar,0px))}
 .dhand.r{left:50%;margin-left:calc(20px * var(--dh,1) + var(--dfar,0px))}
-.dhand .dhi{width:100%;height:100%;transform-origin:50% 100%}
-.dhand.l .dhi{transform:scaleX(-1)}
+.dhand .dhi{width:100%;height:100%;transform-origin:50% 100%;animation:handSway 4.4s ease-in-out infinite}
+.dhand.r .dhi{animation-delay:-2.2s}
 .dhand .dhf{width:100%;height:100%;transform-origin:50% 100%}
-.dhand.flick .dhf{animation:dealFlick .17s cubic-bezier(.3,1.5,.5,1)}
-@keyframes dealFlick{0%{transform:translateY(0) rotate(0)}42%{transform:translateY(10px) rotate(3deg)}100%{transform:translateY(0) rotate(0)}}
-.dhand svg{display:block;width:100%;height:100%;filter:drop-shadow(0 8px 14px #00000038);transform:rotate(186deg);transform-origin:50% 50%}
-.dealTip{position:absolute;left:50%;top:42%;z-index:2;transform:translate(-50%,-50%);padding:9px 24px;border-radius:14px;background:#0f172ae6;border:1px solid #ffd43b55;color:#ffe066;font-size:clamp(15px,3.4vw,20px);font-weight:800;letter-spacing:2px;opacity:0;transition:opacity .3s;box-shadow:0 12px 30px #000000a6;white-space:nowrap}
+.dhand.flick .dhf{animation:dealFlick .24s cubic-bezier(.34,1.3,.5,1)}
+.dhand.r.flick .dhf{animation-name:dealFlickR}
+@keyframes handSway{0%,100%{transform:rotate(-1.8deg) translateY(0)}50%{transform:rotate(1.8deg) translateY(3px)}}
+@keyframes dealFlick{0%{transform:translate(0,0) rotate(0)}38%{transform:translate(-2px,9px) rotate(-4deg)}70%{transform:translateY(3px) rotate(1.5deg)}100%{transform:translate(0,0) rotate(0)}}
+@keyframes dealFlickR{0%{transform:translate(0,0) rotate(0)}38%{transform:translate(2px,9px) rotate(4deg)}70%{transform:translateY(3px) rotate(-1.5deg)}100%{transform:translate(0,0) rotate(0)}}
+.dhand.r img{transform:scaleX(-1)}
+.dhand img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 6px 9px #00000024)}
+.dealTip{position:absolute;left:50%;top:46%;z-index:3;transform:translate(-50%,-50%);padding:9px 24px;border-radius:14px;background:#0f172ae6;border:1px solid #ffd43b55;color:#ffe066;font-size:clamp(15px,3.4vw,20px);font-weight:800;letter-spacing:2px;opacity:0;transition:opacity .3s;box-shadow:0 12px 30px #000000a6;white-space:nowrap}
 #dealFx.on .dealTip{opacity:1}
 #hand{transition:opacity .3s ease}
 body.dealing #hand{opacity:0;pointer-events:none}
 body.dealing #centerMsg{visibility:hidden}
 body.dealing #actions button[data-act="play"],body.dealing #actions button[data-act="pass"],body.dealing #actions button[data-act="hint"],body.dealing #actions button[data-act="clear"]{pointer-events:none;opacity:.5}
-.fly{position:absolute;width:46px;height:64px;border-radius:7px;background:repeating-linear-gradient(45deg,#7c3aed,#7c3aed 6px,#6d28d9 6px,#6d28d9 12px);border:2px solid #fff;box-shadow:0 8px 18px #0006;will-change:transform,opacity}
+body.sorting #actions button[data-act="play"],body.sorting #actions button[data-act="pass"],body.sorting #actions button[data-act="hint"],body.sorting #actions button[data-act="clear"]{pointer-events:none;opacity:.5}
+#dealFx.sortmode .dhand{opacity:0!important;transform:translateY(-74%)!important}
+.fly{position:absolute;z-index:1;width:46px;height:64px;border-radius:7px;background:repeating-linear-gradient(45deg,#7c3aed,#7c3aed 6px,#6d28d9 6px,#6d28d9 12px);border:2px solid #fff;box-shadow:0 4px 10px #0000003d;will-change:transform,opacity}
 @media(max-width:860px){
   .dhand{width:calc(72px * var(--dh,1));height:calc(122px * var(--dh,1));top:62px}
   .dhand.l{margin-left:calc(-86px * var(--dh,1) - var(--dfar,0px))}
@@ -485,41 +491,9 @@ body.dealing #actions button[data-act="play"],body.dealing #actions button[data-
 <div id="boomFx"><span class="flash"></span><span class="vig"></span><span class="rays"></span><span class="core"></span><span class="ring r1"></span><span class="ring r2"></span><span class="txt"></span></div>
 
 <div id="dealFx" class="hidden" aria-hidden="true">
-  <svg width="0" height="0" style="position:absolute">
-    <defs>
-      <linearGradient id="dskin" x1="0" y1="0" x2=".25" y2="1">
-        <stop offset="0" stop-color="#fbdfc9"/><stop offset=".5" stop-color="#efc2a1"/><stop offset="1" stop-color="#d99b78"/>
-      </linearGradient>
-      <linearGradient id="dsleeve" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#2c3647"/><stop offset="1" stop-color="#131922"/>
-      </linearGradient>
-      <g id="dhandShape">
-        <path d="M20 200 L20 158 Q20 138 42 133 L78 133 Q98 138 98 158 L98 200 Z" fill="url(#dsleeve)"/>
-        <path d="M22 146 L96 146 L96 159 Q60 152 22 159 Z" fill="#f8fafc" opacity=".94"/>
-        <g fill="#f8f4ea">
-          <circle cx="38" cy="139" r="3.8"/><circle cx="50" cy="141" r="3.8"/><circle cx="62" cy="142" r="3.8"/><circle cx="74" cy="141" r="3.8"/><circle cx="86" cy="139" r="3.8"/>
-        </g>
-        <path d="M30 146 Q22 120 28 96 Q34 72 52 68 L72 68 Q88 74 92 96 Q98 120 88 146 Z" fill="url(#dskin)"/>
-        <g fill="url(#dskin)" stroke="#c9896a" stroke-opacity=".38" stroke-width="1.2">
-          <rect x="30" y="20" width="14" height="66" rx="7" transform="rotate(-6 37 53)"/>
-          <rect x="46" y="6" width="15" height="80" rx="7.5" transform="rotate(-2 53.5 46)"/>
-          <rect x="63" y="14" width="14" height="72" rx="7" transform="rotate(3 70 50)"/>
-          <rect x="78" y="32" width="12" height="56" rx="6" transform="rotate(8 84 60)"/>
-          <rect x="54" y="94" width="13" height="54" rx="6.5" transform="rotate(41 60.5 121)"/>
-        </g>
-        <g fill="#fff" opacity=".4">
-          <ellipse cx="37" cy="24" rx="4.4" ry="5.8" transform="rotate(-6 37 24)"/>
-          <ellipse cx="53.5" cy="10" rx="4.8" ry="6.2" transform="rotate(-2 53.5 10)"/>
-          <ellipse cx="70" cy="18" rx="4.4" ry="5.8" transform="rotate(3 70 18)"/>
-          <ellipse cx="84" cy="36" rx="3.8" ry="5.2" transform="rotate(8 84 36)"/>
-          <ellipse cx="78" cy="100" rx="4.2" ry="5.4" transform="rotate(41 78 100)"/>
-        </g>
-      </g>
-    </defs>
-  </svg>
   <div class="dealTip">发牌中… 请稍候</div>
-  <div class="dhand l"><div class="dhi"><div class="dhf"><svg viewBox="0 0 118 200"><use href="#dhandShape"/></svg></div></div></div>
-  <div class="dhand r"><div class="dhi"><div class="dhf"><svg viewBox="0 0 118 200"><use href="#dhandShape"/></svg></div></div></div>
+  <div class="dhand l"><div class="dhi"><div class="dhf"><img src="/hand.png?v=5" alt=""></div></div></div>
+  <div class="dhand r"><div class="dhi"><div class="dhf"><img src="/hand.png?v=5" alt=""></div></div></div>
 </div>
 
 <div id="result" class="hidden"><div id="resultBox"></div></div>
@@ -585,22 +559,29 @@ function fireBomb(rocket){
   fireBomb._t = setTimeout(() => { el.className = ''; }, 1750);
 }
 /* 发牌动作：荷官双手从正前方伸入，按 左家→右家→自己 逐张发牌，最后三张底牌飞向中央 */
-const DEAL_DEF = {rounds:17, gap:54, dur:330, t0:480, bottomDur:600, handScale:1, handFar:0};
+const DEAL_DEF = {rounds:17, gap:32, dur:570, t0:480, bottomDur:1600, handScale:1.5, handFar:60};
 let DEAL = Object.assign({}, DEAL_DEF);
 try{ Object.assign(DEAL, JSON.parse(localStorage.getItem('ddz_deal_cfg') || '{}') || {}); }catch(_){}
 document.documentElement.style.setProperty('--dh', DEAL.handScale);
 document.documentElement.style.setProperty('--dfar', DEAL.handFar + 'px');
 let dealing = false;
+let sorting = false;
+let sortTimer = null;
 let dealPrevPhase = '';
 let dealTimers = [];
 function finishDeal(instant){
   const fx = $('dealFx');
   dealing = false;
+  sorting = false;
+  clearInterval(sortTimer);
+  sortTimer = null;
   document.body.classList.remove('dealing');
+  document.body.classList.remove('sorting');
   dealTimers.forEach(clearTimeout);
   dealTimers = [];
   if(fx){
     fx.classList.remove('on');
+    fx.classList.remove('sortmode');
     if(instant){ fx.classList.add('hidden'); fx.querySelectorAll('.fly').forEach(n => n.remove()); }
   }
 }
@@ -618,7 +599,7 @@ function playDeal(){
   const hl = fx.querySelector('.dhand.l'), hr = fx.querySelector('.dhand.r');
   // 双手停在顶部信息栏下方（不受入场位移动画影响）
   const topRect = $('top').getBoundingClientRect();
-  const topY = Math.max(8, Math.round(topRect.bottom - 10));
+  const topY = Math.max(0, Math.round(topRect.bottom - 34));
   hl.style.top = topY + 'px';
   hr.style.top = topY + 'px';
   // 用 offset* 计算指尖位置，避免读到滑入动画中途的 transform
@@ -644,11 +625,11 @@ function playDeal(){
     ], { duration: dur || 340, delay, easing: 'cubic-bezier(.25,.7,.3,1)', fill: 'both' });
     anim.onfinish = () => d.remove();
     const hand = seq % 2 ? hr : hl;
-    hand.classList.remove('flick');
-    void hand.offsetWidth;
-    hand.classList.add('flick');
-    clearTimeout(hand._flickT);
-    hand._flickT = setTimeout(() => hand.classList.remove('flick'), 190);
+    if(!hand.classList.contains('flick')){
+      hand.classList.add('flick');
+      clearTimeout(hand._flickT);
+      hand._flickT = setTimeout(() => hand.classList.remove('flick'), 250);
+    }
     seq++;
   };
   // 每人 17 张，三家轮流发；全部发齐（含底牌）前锁定叫分/出牌
@@ -662,12 +643,31 @@ function playDeal(){
   for(let i = 0; i < 3; i++) spawn(cpt, dealEnd - 100 + i * 130, 8, DEAL.bottomDur);
   const doneAt = dealEnd + 3 * 130 + DEAL.bottomDur + 60;
   dealTimers.push(setTimeout(() => {
-    finishDeal(false);
-    render();
-    dealTimers.push(setTimeout(() => {
-      fx.classList.add('hidden');
-      fx.querySelectorAll('.fly').forEach(n => n.remove());
-    }, 700));
+    // 手收回：手牌现身，进入 3 秒「整理牌序」倒计时，期间禁止出牌
+    document.body.classList.remove('dealing');
+    document.body.classList.add('sorting');
+    fx.classList.add('sortmode');
+    sorting = true;
+    const tip = fx.querySelector('.dealTip');
+    let n = 3;
+    if(tip) tip.textContent = '整理牌序中 ' + n;
+    const tick = () => {
+      n--;
+      if(n <= 0){
+        clearInterval(sortTimer);
+        sortTimer = null;
+        finishDeal(false);
+        render();
+        dealTimers.push(setTimeout(() => {
+          fx.classList.add('hidden');
+          fx.querySelectorAll('.fly').forEach(x => x.remove());
+        }, 500));
+        return;
+      }
+      if(tip) tip.textContent = '整理牌序中 ' + n;
+    };
+    clearInterval(sortTimer);
+    sortTimer = setInterval(tick, 1000);
   }, doneAt));
 }
 /* 发牌调参台：地址后加 ?lab=1 打开 */
@@ -1114,7 +1114,7 @@ function syncSelButtons(r, me){
   if(bClear) bClear.disabled = !sel.size;
 }
 $('hand').onclick = e=>{
-  if(dealing) return;
+  if(dealing || sorting) return;
   const el = e.target.closest('.card'); if(!el) return;
   const c = +el.dataset.c;
   if(sel.has(c)) sel.delete(c); else sel.add(c);
@@ -1125,7 +1125,7 @@ $('hand').onclick = e=>{
 function onAction(e){
   const b = e.target.closest('button'); if(!b || b.disabled) return;
   const r = state && state.room; if(!r) return;
-  if(dealing && ['play','pass','clear','hint'].indexOf(b.dataset.act) >= 0) return;
+  if((dealing || sorting) && ['play','pass','clear','hint'].indexOf(b.dataset.act) >= 0) return;
   if(b.dataset.bid!==undefined){ sel.clear(); post('ddz_bid',{score:+b.dataset.bid}); return; }
   const act = b.dataset.act;
   if(act==='play'){ const cards=[...sel]; post('ddz_play',{cards}).then(j=>{ if(j&&j.ok) sel.clear(); }); }
@@ -1171,5 +1171,23 @@ connect();
 </script>
 <script src="/bg.js" defer></script>
 <script src="/presence.js" defer></script>
+<script>
+(function(){
+  const raw = new URLSearchParams(location.search).get('reload');
+  if(raw === null) return;
+  let sec = parseFloat(raw);
+  if(!isFinite(sec) || sec <= 0) sec = 10;
+  sec = Math.max(2, sec);
+  let at = Date.now() + sec * 1000;
+  setInterval(() => {
+    if(Date.now() < at) return;
+    if(typeof dealing !== 'undefined' && (dealing || (typeof sorting !== 'undefined' && sorting))){
+      at = Date.now() + 500;   // 发牌 / 整理牌序动画进行中，等走完再刷新
+      return;
+    }
+    location.reload();
+  }, 250);
+})();
+</script>
 </body>
 </html>
