@@ -63,6 +63,9 @@ DEFAULT_BOT_PROFILE = {
     "compare_multi": 0.45,
     "late_compare": 0.25,
 }
+# 道具赛专属道具：偷天换日（换自己的牌）/ 移花接木（换对手的牌）
+ITEM_NAMES = {"self": "偷天换日", "other": "移花接木"}
+ITEM_LIMIT = 1  # 每名玩家每局每种道具的可用次数
 
 
 def rank_of(c):
@@ -149,7 +152,7 @@ def strength(cards):
 
 
 class Game:
-    def __init__(self, rng=None, first=None, players=3, active=None, bot_modes=None, base=1, scores=None):
+    def __init__(self, rng=None, first=None, players=3, active=None, bot_modes=None, base=1, scores=None, items=False, items_init=None):
         self.rng = rng or random.Random()
         self.base = max(1, int(base or 1))
         self.ante = self.base
@@ -172,6 +175,12 @@ class Game:
         deck = list(range(52))
         self.rng.shuffle(deck)
         self.hands = [sorted(deck[i * 3:i * 3 + 3]) for i in range(n)]
+        self.items_enabled = bool(items)
+        if self.items_enabled and isinstance(items_init, list) and len(items_init) >= n:
+            # 与房间共享同一份道具库存（跨局保留，房间结算时也会追加发放）
+            self.items_left = items_init
+        else:
+            self.items_left = [{"self": ITEM_LIMIT, "other": ITEM_LIMIT} for _ in range(n)]
         self.seen = [False] * n
         self.alive = list(act)
         self.folded = [False] * n
@@ -369,6 +378,78 @@ class Game:
             self._settle(alive[0], "比牌")
         else:
             self._after_turn(seat)
+        return None
+
+    def item_pool(self):
+        """当前可选的牌池：场上所有玩家手牌之外的牌。"""
+        used = set()
+        for h in self.hands:
+            used.update(h)
+        return [c for c in range(52) if c not in used]
+
+    def items_left_for(self, seat):
+        if not self.items_enabled or not (0 <= seat < self.n):
+            return {"self": 0, "other": 0}
+        return dict(self.items_left[seat])
+
+    def _item_check(self, seat, kind):
+        err = self._can_act(seat)
+        if err:
+            return err
+        if not self.items_enabled:
+            return "只有道具赛模式可以使用道具"
+        if kind in self.items_left[seat] and self.items_left[seat][kind] <= 0:
+            return "「%s」本局已用完" % ITEM_NAMES[kind]
+        return None
+
+    def _parse_item_cards(self, cards):
+        if not isinstance(cards, (list, tuple)) or len(cards) != 3:
+            return None, "请选择 3 张牌"
+        try:
+            cs = [int(c) for c in cards]
+        except (TypeError, ValueError):
+            return None, "牌面无效"
+        if len(set(cs)) != 3 or any(c < 0 or c > 51 for c in cs):
+            return None, "请选择 3 张不同的牌"
+        pool = set(self.item_pool())
+        if any(c not in pool for c in cs):
+            return None, "所选牌已被场上玩家持有，请重新选择"
+        return cs, None
+
+    def use_item_self(self, seat, cards=None):
+        """偷天换日：从牌池随机抽 3 张牌替换自己的手牌（使用后视为已看牌）。"""
+        err = self._item_check(seat, "self")
+        if err:
+            return err
+        pool = self.item_pool()
+        if len(pool) < 3:
+            return "牌池剩余牌不足 3 张"
+        cs = self.rng.sample(pool, 3)
+        self.hands[seat] = sorted(cs)
+        self.seen[seat] = True
+        self.items_left[seat]["self"] -= 1
+        self.last = {"seat": seat, "type": "item_self", "name": ITEM_NAMES["self"]}
+        return None
+
+    def use_item_other(self, seat, target, cards):
+        """移花接木：用牌池中的 3 张牌替换一名未弃牌对手的手牌。"""
+        err = self._item_check(seat, "other")
+        if err:
+            return err
+        try:
+            target = int(target)
+        except (TypeError, ValueError):
+            return "目标玩家无效"
+        if not (0 <= target < self.n) or target == seat:
+            return "目标玩家无效"
+        if not self.alive[target]:
+            return "对方已弃牌"
+        cs, err = self._parse_item_cards(cards)
+        if err:
+            return err
+        self.hands[target] = sorted(cs)
+        self.items_left[seat]["other"] -= 1
+        self.last = {"seat": seat, "type": "item_other", "target": target, "name": ITEM_NAMES["other"]}
         return None
 
     def _showdown(self, reason):

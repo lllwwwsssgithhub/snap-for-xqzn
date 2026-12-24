@@ -1525,6 +1525,15 @@ ZJH_MODES = {
     "item": {"name": "道具赛", "initial": 1000000, "base": 100},
 }
 ZJH_MODE_ORDER = ("high", "road", "item")
+# 道具赛道具获取规则
+ZJH_ITEM_KEYS = ("self", "other")
+ZJH_ITEM_INIT = 1                # 初始每种道具各 1 个
+ZJH_ITEM_DROP_EVERY = (2, 4)     # 天降道具：每隔 2-4 局随机触发一次
+ZJH_ITEM_DROP_PLAYERS = (1, 2)   # 每次随机选 1-2 名玩家
+ZJH_ITEM_DROP_AMOUNT = (1, 2)    # 每人随机发 1-2 个
+ZJH_ITEM_BIG_WIN_MULT = 10       # 单局净赢 >= 10 倍底注 触发大赢家奖励
+ZJH_ITEM_STREAK_WIN = 3          # 3 连胜奖励 1 个
+ZJH_ITEM_STREAK_LOSE = 2         # 2 连败补偿 1 个
 ZJH_REVIVE_HANDS = 10
 ZJH_REVIVE_OPTIONS = (
     {"id": "small", "name": "轻量续命", "grant_ratio": 0.5, "target_ratio": 1.0},
@@ -1681,6 +1690,10 @@ class ZRoom:
         self.log = []
         self.compare_event = None
         self.compare_seq = 0
+        self.items = [{"self": 0, "other": 0} for _ in range(ZJH_MAX_SEATS)]
+        self.win_streak = [0] * ZJH_MAX_SEATS
+        self.lose_streak = [0] * ZJH_MAX_SEATS
+        self.item_drop_in = None
 
 
 def zjh_send(p, msg):
@@ -1688,6 +1701,14 @@ def zjh_send(p, msg):
         p.q.put_nowait(msg)
     except queue.Full:
         pass
+
+
+def zjh_reset_seat_data(room, i):
+    if 0 <= i < len(room.seats):
+        room.items[i] = {"self": ZJH_ITEM_INIT, "other": ZJH_ITEM_INIT} if room.mode == "item" \
+            else {"self": 0, "other": 0}
+        room.win_streak[i] = 0
+        room.lose_streak[i] = 0
 
 
 def zjh_seat_of(room, cid):
@@ -1722,7 +1743,8 @@ def zjh_state_for(p):
                  "ban_until": int(ban_until * 1000),
                  "ban_remaining": max(0, int((ban_until - now_ts) * 1000)),
                  "ban_sec": zjh_ban_seconds(p.user) if ban_until > now_ts else 0,
-                 "revive_pending": False, "revive_challenge": None, "revive_options": []},
+                 "revive_pending": False, "revive_challenge": None, "revive_options": [],
+                 "items": {"self": 0, "other": 0}},
          "lobby": {"rooms": [{"code": r.code, "name": r.name, "phase": r.phase, "round": r.round,
                               "mode": r.mode, "mode_name": r.mode_name, "initial_score": r.initial_score,
                               "base": r.base,
@@ -1740,6 +1762,9 @@ def zjh_state_for(p):
         s["you"]["revive_pending"] = bool(you_st.revive_pending)
         s["you"]["revive_challenge"] = you_st.revive_challenge
         s["you"]["revive_options"] = zjh_revive_options(room) if you_st.revive_pending else []
+        s["you"]["items"] = g.items_left_for(p.seat) if g is not None else (
+            dict(room.items[p.seat]) if room.mode == "item" and 0 <= p.seat < len(room.seats)
+            else {"self": 0, "other": 0})
     seats = []
     for i, st in enumerate(room.seats):
         if st is None:
@@ -1779,6 +1804,8 @@ def zjh_state_for(p):
         "result": g.result if g is not None else None,
         "log": list(room.log)[-200:],
         "compare_event": room.compare_event,
+        "items_enabled": bool(g is not None and g.items_enabled),
+        "item_pool": sorted(g.item_pool()) if g is not None and g.items_enabled else [],
         "start_in": max(0, int((room.start_at - time.time()) * 1000)) if room.start_at else 0,
     }
     return s
@@ -1813,7 +1840,8 @@ def zjh_start(room):
     room.game = zjh.Game(random.Random(), first=random.choice(seats),
                          players=len(room.seats), active=active, base=room.base,
                          scores=[st.score if st is not None else 0 for st in room.seats],
-                         bot_modes=[st.bot_mode if st is not None and st.bot else None for st in room.seats])
+                         bot_modes=[st.bot_mode if st is not None and st.bot else None for st in room.seats],
+                         items=(room.mode == "item"), items_init=room.items)
     room.phase = "playing"
     room.start_at = 0.0
     room.log = ["新一局开始，每人底注 %d 分（%d 人）" % (room.base, road)]
@@ -1887,6 +1915,75 @@ def zjh_bust_zero(room):
                 zjh_log(room, "%s 积分首次归零，请选择：离开房间（禁玩 10 分钟）或再拿一次积分（未达目标禁玩 30 分钟）" % st.name)
 
 
+def zjh_item_rewards(room, g):
+    """道具赛结算发放道具：随机天降、大赢家奖励、连胜奖励、连败补偿。"""
+    if room.mode != "item" or g is None or not g.result:
+        return
+    res = g.result
+    n = len(room.seats)
+    occupied = [i for i, st in enumerate(room.seats) if st is not None]
+    if not occupied:
+        return
+    winner = res.get("winner")
+    deltas = res.get("deltas") or []
+    active = g.active if isinstance(getattr(g, "active", None), (list, tuple)) else [True] * n
+
+    # 1) 天降道具：不定局次后随机选 1-2 名玩家，每人发 1-2 个随机道具
+    if room.item_drop_in is None:
+        room.item_drop_in = random.randint(*ZJH_ITEM_DROP_EVERY)
+    room.item_drop_in -= 1
+    if room.item_drop_in <= 0:
+        room.item_drop_in = random.randint(*ZJH_ITEM_DROP_EVERY)
+        k = min(len(occupied), random.randint(*ZJH_ITEM_DROP_PLAYERS))
+        for i in random.sample(occupied, k=k):
+            total = random.randint(*ZJH_ITEM_DROP_AMOUNT)
+            counts = {}
+            for _ in range(total):
+                key = random.choice(ZJH_ITEM_KEYS)
+                counts[key] = counts.get(key, 0) + 1
+            zjh_item_award(room, i, counts, "🎁 天降道具")
+
+    # 2) 大赢家奖励：单局净赢达到 10 倍底注
+    gain = 0
+    if winner is not None and 0 <= winner < len(deltas):
+        try:
+            gain = int(deltas[winner])
+        except (TypeError, ValueError):
+            gain = 0
+    if winner is not None and gain >= ZJH_ITEM_BIG_WIN_MULT * room.base:
+        zjh_item_award(room, winner, {random.choice(ZJH_ITEM_KEYS): 1},
+                       "💰 大赢家奖励（单局净赢 %d 分）" % gain)
+
+    # 3) 连胜奖励 / 4) 连败补偿
+    for i in occupied:
+        if i == winner:
+            room.win_streak[i] += 1
+            room.lose_streak[i] = 0
+            if room.win_streak[i] % ZJH_ITEM_STREAK_WIN == 0:
+                zjh_item_award(room, i, {random.choice(ZJH_ITEM_KEYS): 1},
+                               "🔥 连胜奖励（%d 连胜）" % room.win_streak[i])
+        else:
+            room.win_streak[i] = 0
+            if i < len(active) and active[i]:
+                room.lose_streak[i] += 1
+                if room.lose_streak[i] >= ZJH_ITEM_STREAK_LOSE:
+                    room.lose_streak[i] = 0
+                    zjh_item_award(room, i, {random.choice(ZJH_ITEM_KEYS): 1},
+                                   "🛡 连败补偿（连续 %d 局未胜）" % ZJH_ITEM_STREAK_LOSE)
+
+
+def zjh_item_award(room, seat, counts, reason):
+    st = room.seats[seat] if 0 <= seat < len(room.seats) else None
+    if st is None:
+        return
+    for k in ZJH_ITEM_KEYS:
+        cnt = int(counts.get(k, 0))
+        if cnt <= 0:
+            continue
+        room.items[seat][k] += cnt
+        zjh_log(room, "%s：%s 获得「%s」×%d" % (reason, st.name, zjh.ITEM_NAMES[k], cnt))
+
+
 def zjh_settle(room):
     g = room.game
     for i, st in enumerate(room.seats):
@@ -1896,6 +1993,7 @@ def zjh_settle(room):
     winner = room.seats[g.result["winner"]]
     zjh_log(room, "本局结束：%s 赢得底池 %d 分（%s）" % (
         winner.name if winner is not None else "座位", g.result["pot"], g.result["reason"]))
+    zjh_item_rewards(room, g)
     room.phase = "over"
     room.deadline = 0.0
     room.phase_dur = 0.0
@@ -1942,6 +2040,10 @@ def zjh_dissolve_if_empty(room):
         room.log = []
         room.compare_event = None
         room.compare_seq = 0
+        room.items = [{"self": 0, "other": 0} for _ in range(ZJH_MAX_SEATS)]
+        room.win_streak = [0] * ZJH_MAX_SEATS
+        room.lose_streak = [0] * ZJH_MAX_SEATS
+        room.item_drop_in = None
     else:
         zjh_rooms.pop(room.code, None)
     return True
@@ -2008,6 +2110,7 @@ def zjh_join(p, code):
         return "房间已满（最多 %d 人）" % len(room.seats)
     i = free[0]
     room.seats[i] = ZSeat(p.cid, p.name, room.initial_score, p.user)
+    zjh_reset_seat_data(room, i)
     p.room = room
     p.seat = i
     for m in room.chat_log:
@@ -2107,6 +2210,26 @@ def zjh_do_compare(room, seat, target):
         zjh_settle(room)
     else:
         zjh_arm(room)
+    return None
+
+
+def zjh_do_item(room, seat, kind, target, cards):
+    g = room.game
+    if kind == "self":
+        err = g.use_item_self(seat)
+    else:
+        err = g.use_item_other(seat, target, cards)
+    if err:
+        return err
+    st = room.seats[seat]
+    st.last = dict(g.last)
+    if kind == "self":
+        zjh_log(room, "%s 使用道具「%s」，随机更换了自己的手牌" % (st.name, zjh.ITEM_NAMES["self"]))
+    else:
+        t_seat = g.last.get("target", -1)
+        tst = room.seats[t_seat] if 0 <= t_seat < len(room.seats) else None
+        zjh_log(room, "%s 使用道具「%s」，更换了 %s 的手牌" % (
+            st.name, zjh.ITEM_NAMES["other"], tst.name if tst is not None else "对手"))
     return None
 
 
@@ -2292,6 +2415,7 @@ def zjh_act_add_bot(p, d=None):
     st.bot_mode = random.choice(zjh.BOT_MODE_KEYS)
     st.auto = True
     room.seats[free[0]] = st
+    zjh_reset_seat_data(room, free[0])
     zjh_ready(room)
     return None
 
@@ -2355,6 +2479,18 @@ def zjh_act_compare(p, d):
     return zjh_do_compare(room, p.seat, d.get("target"))
 
 
+def zjh_act_item(p, d):
+    room, err = zjh_act_turn_check(p)
+    if err:
+        return err
+    if room.mode != "item":
+        return "只有道具赛模式可以使用道具"
+    kind = str(d.get("kind", "")).strip()
+    if kind not in ("self", "other"):
+        return "道具类型无效"
+    return zjh_do_item(room, p.seat, kind, d.get("target"), d.get("cards"))
+
+
 def zjh_act_fold(p, d=None):
     room, err = zjh_act_turn_check(p)
     if err:
@@ -2410,6 +2546,7 @@ ZJH_ACTIONS = {
     "zjh_raise": zjh_act_raise,
     "zjh_compare": zjh_act_compare,
     "zjh_fold": zjh_act_fold,
+    "zjh_item": zjh_act_item,
     "zjh_chat": zjh_act_chat,
     "zjh_sticker": zjh_act_sticker,
 }
