@@ -53,7 +53,7 @@ h4{margin:0 0 8px}
 #bottom .card .j{font-size:7px}
 #bottom .card .n{font-size:9px}
 #bottom .bk{width:34px;height:48px;border-radius:6px;border:1px dashed #adb5bd;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.7}
-.seat{background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:10px;font-size:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
+.seat{position:relative;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:10px;font-size:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
 .seat.turn{outline:2px solid #f59f00}
 .seat.me{grid-column:1/4;grid-row:3;background:#f1f4f9}
 #oppL{grid-column:1;grid-row:2}
@@ -210,7 +210,7 @@ body.wp #playType{background:linear-gradient(180deg,#ffe066,#ffb057);color:#4a2c
   #center{min-height:96px}
   #hand{padding:12px 4px 4px;min-height:70px}
   /* 手机上不做整桌抖动：transform 动画会让吸底操作栏失去 fixed 定位 */
-  #table.shake{animation:none!important}
+  #table.shake,#table.blast{animation:none!important}
   #actions button{min-width:clamp(68px,21vw,84px);padding:0 clamp(10px,3vw,14px);font-size:clamp(14px,4vw,15px);min-height:42px}
   #side{grid-column:1/3;grid-row:6;max-height:clamp(210px,36dvh,320px)}
   .seat{padding:clamp(6px,2vw,8px);font-size:clamp(12px,3.4vw,13px);gap:3px}
@@ -272,9 +272,9 @@ body.wp #playType{background:linear-gradient(180deg,#ffe066,#ffb057);color:#4a2c
 @keyframes pop{0%{transform:scale(.4) rotate(-8deg);opacity:0}100%{transform:none;opacity:1}}
 @keyframes slamThrow{0%{transform:translate(var(--fx,0px),var(--fy,0px)) scale(2.3) rotate(calc(var(--fr,0deg) + var(--rot,0deg)));opacity:0}48%{transform:translate(0,0) scale(1.18,.78) rotate(var(--rot,0deg));opacity:1}66%{transform:translate(0,-13px) scale(.93,1.1) rotate(calc(var(--rot,0deg) * .7))}84%{transform:translate(0,4px) scale(1.05,.96) rotate(calc(var(--rot,0deg) * 1.1))}100%{transform:translate(0,var(--dy,0px)) rotate(var(--rot,0deg));opacity:1}}
 @keyframes tableShake{0%{transform:none}12%{transform:translate(3px,4px) rotate(.25deg)}28%{transform:translate(-4px,-2px) rotate(-.3deg)}46%{transform:translate(3px,2px) rotate(.2deg)}64%{transform:translate(-2px,1px) rotate(-.12deg)}82%{transform:translate(1px,-1px)}100%{transform:none}}
-@keyframes boom{0%{box-shadow:inset 0 0 0 0 #ffd43b00;transform:none}16%{box-shadow:inset 0 0 120px 22px #ffd43ba8;transform:translateY(3px) scale(.99)}55%{box-shadow:inset 0 0 50px 6px #ffd43b55;transform:none}100%{box-shadow:inset 0 0 0 0 #ffd43b00;transform:none}}
+@keyframes centerBloom{0%{opacity:0;transform:scale(.8)}22%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.04)}}
 @keyframes burst{0%{opacity:1;transform:scale(.45)}100%{opacity:0;transform:scale(1.5)}}
-@keyframes hotPulse{0%,100%{box-shadow:0 0 6px #ff922b;transform:scale(1)}50%{box-shadow:0 0 16px #ff6b00,0 0 26px #ff922b88;transform:scale(1.07)}}
+@keyframes hotPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
 @keyframes sparkUp{0%{transform:translate(-50%,2px) scale(.7);opacity:0}25%{opacity:1}100%{transform:translate(-50%,-16px) scale(.2);opacity:0}}
 #center{position:relative}
 /* 出牌从各自方向甩向中心：我在下方，右家在右侧，左家在左侧 */
@@ -282,13 +282,16 @@ body.wp #playType{background:linear-gradient(180deg,#ffe066,#ffb057);color:#4a2c
 #centerCards.fr-right .card{--fx:240px;--fy:-40px;--fr:24deg}
 #centerCards.fr-left .card{--fx:-240px;--fy:-40px;--fr:-24deg}
 #centerCards .card{animation:slamThrow .58s cubic-bezier(.22,.8,.3,1) both;animation-delay:calc(var(--i,0) * 70ms)}
-#table.shake{animation:tableShake .42s cubic-bezier(.36,.07,.19,.97) both}
+#table.shake{animation:tableShake .42s cubic-bezier(.36,.07,.19,.97) both;will-change:transform}
 .seat .act .card{animation:pop .3s cubic-bezier(.18,1.35,.42,1) both;animation-delay:calc(var(--i,0) * 45ms)}
-#center.boom{animation:boom .7s ease-out .14s both}
-#center.boom::after{content:"";position:absolute;inset:0;border-radius:12px;pointer-events:none;background:radial-gradient(circle at 50% 50%,#ffe066aa 0%,#ff922b55 38%,transparent 66%);animation:burst .5s ease-out .12s both}
+#centerMsg,#playType,#centerCards{position:relative;z-index:1}
+#center::before{content:"";position:absolute;inset:0;border-radius:12px;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,#ffe0668c 0%,#ff922b40 44%,transparent 72%)}
+#center.boom::before{animation:centerBloom .62s ease-out both}
+#center::after{content:"";position:absolute;inset:0;border-radius:12px;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,#ffe066aa 0%,#ff922b55 38%,transparent 66%)}
+#center.boom::after{animation:burst .5s ease-out .08s both}
 #center.boom #centerMsg{animation:pop .3s ease-out}
 .cnt{display:inline-block;min-width:20px;padding:0 6px;margin-left:2px;border-radius:9px;background:#e9edf5;color:#212529;font-weight:700;line-height:18px;text-align:center;transition:transform .2s}
-.cnt.hot{position:relative;color:#fff;background:linear-gradient(180deg,#ffa94d,#e8590c);animation:hotPulse 1s ease-in-out infinite}
+.cnt.hot{position:relative;color:#fff;background:linear-gradient(180deg,#ffa94d,#e8590c);box-shadow:0 0 10px #ff922b99;animation:hotPulse 1s ease-in-out infinite}
 .cnt.hot::before,.cnt.hot::after{content:"";position:absolute;left:50%;bottom:100%;width:6px;height:6px;border-radius:50%;background:radial-gradient(circle,#ffe066,#ff922b);filter:blur(.5px);animation:sparkUp 1.05s linear infinite}
 .cnt.hot::after{left:28%;width:5px;height:5px;animation-delay:.45s}
 body.wp .cnt{background:#ffffff26;color:#f1f3f5}
@@ -297,7 +300,6 @@ body.wp .cnt.hot{background:linear-gradient(180deg,#ffa94d,#e8590c);color:#fff}
 @keyframes comboPop{0%{opacity:0;transform:translateX(-50%) scale(.35) rotate(-6deg)}22%{opacity:1;transform:translateX(-50%) scale(1.22) rotate(2deg)}36%{transform:translateX(-50%) scale(.98) rotate(0)}50%{transform:translateX(-50%) scale(1.05)}70%{opacity:1;transform:translateX(-50%) scale(1)}100%{opacity:0;transform:translateX(-50%) scale(1.12)}}
 @keyframes comboBreak{0%{opacity:0;transform:translateX(-50%) scale(1.9) rotate(7deg);filter:blur(4px)}14%{opacity:1;filter:blur(0);transform:translateX(-57%) scale(1.06) rotate(-4deg)}24%{transform:translateX(-43%) rotate(3deg)}34%{transform:translateX(-55%) rotate(-3deg)}44%{transform:translateX(-45%) rotate(2deg)}56%{transform:translateX(-50%) rotate(0)}78%{opacity:1;filter:blur(0)}100%{opacity:0;filter:blur(3px);transform:translateX(-50%) scale(1.3) rotate(-3deg)}}
 @keyframes brkFlash{0%{box-shadow:inset 0 0 0 0 #e0313100}18%{box-shadow:inset 0 0 100px 18px #e0313199}100%{box-shadow:inset 0 0 0 0 #e0313100}}
-@keyframes comboRing{0%,100%{box-shadow:0 0 0 0 #ff922b00}50%{box-shadow:0 0 26px 3px #ff922b99}}
 #comboFx{position:absolute;left:50%;top:50%;transform:translateX(-50%);z-index:6;pointer-events:none;opacity:0;white-space:nowrap;font-size:clamp(20px,2.4vw,30px);font-weight:900;letter-spacing:1px;color:#ffd43b;text-shadow:0 0 8px #ff922b,0 0 18px #ff6b00,0 3px 0 #b35c00,0 4px 8px #00000055;font-style:italic}
 #comboFx.on{animation:comboPop .95s cubic-bezier(.2,1.4,.3,1) both}
 #comboFx.brk{color:#e9ecef;text-shadow:0 0 8px #e03131,0 0 20px #c92a2a,0 3px 0 #7a1414,0 4px 8px #00000066;animation:comboBreak 1.05s cubic-bezier(.3,.1,.2,1) both}
@@ -310,7 +312,9 @@ body.wp #comboFx.brk{text-shadow:0 0 10px #e03131,0 0 26px #c92a2a,0 3px 0 #7a14
 #comboPanel{position:absolute;right:10px;top:8px;z-index:5;pointer-events:none;opacity:0;transition:opacity .25s;font-size:12px;line-height:1;padding:5px 9px;border-radius:999px;background:#00000073;color:#ffd43b;white-space:nowrap;font-weight:700}
 #comboPanel.show{opacity:1}
 #comboPanel.hot{background:#e8590cd9;color:#fff;animation:hotPulse 1s ease-in-out infinite}
-.seat.combo{outline:2px solid #ff922b;outline-offset:1px;animation:comboRing 1.1s ease-in-out infinite}
+.seat.combo{outline:2px solid #ff922b;outline-offset:1px}
+.seat.combo::after{content:"";position:absolute;inset:-3px;border-radius:14px;border:2px solid #ff922b;pointer-events:none;animation:comboFade 1.1s ease-in-out infinite}
+@keyframes comboFade{0%,100%{opacity:0}50%{opacity:1}}
 /* 炸弹爆炸全屏特效 */
 @keyframes boomFlash{0%{opacity:.95}16%{opacity:.6}38%{opacity:0}100%{opacity:0}}
 @keyframes boomCore{0%{transform:translate(-50%,-50%) scale(.06);opacity:0}10%{opacity:1}55%{transform:translate(-50%,-50%) scale(1.55);opacity:.95}100%{transform:translate(-50%,-50%) scale(2.9);opacity:0}}
@@ -324,27 +328,27 @@ body.wp #comboFx.brk{text-shadow:0 0 10px #e03131,0 0 26px #c92a2a,0 3px 0 #7a14
 #boomFx.on .flash{animation:boomFlash .8s ease-out both}
 #boomFx .vig{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at 50% 50%,#ff000000 26%,#e0313199 72%,#7a1414ee 100%)}
 #boomFx.on .vig{animation:boomVignette 1.15s ease-out both}
-#boomFx .core{position:absolute;left:50%;top:50%;width:min(130vw,1500px);height:min(130vw,1500px);border-radius:50%;opacity:0;background:radial-gradient(circle,#fff 0%,#ffe066 16%,#ff922b 38%,#e8590c 60%,#00000000 73%)}
+#boomFx .core{position:absolute;left:50%;top:50%;width:min(120vw,1300px);height:min(120vw,1300px);border-radius:50%;opacity:0;background:radial-gradient(circle,#fff 0%,#ffe066 16%,#ff922b 38%,#e8590c 60%,#00000000 73%)}
 #boomFx.on .core{animation:boomCore 1.3s cubic-bezier(.2,.7,.3,1) both}
-#boomFx .ring{position:absolute;left:50%;top:50%;width:70vmax;height:70vmax;border-radius:50%;border:16px solid #ffd43bcc;box-shadow:0 0 70px #ff922baa,inset 0 0 70px #ff922b88;opacity:0}
+#boomFx .ring{position:absolute;left:50%;top:50%;width:60vmax;height:60vmax;border-radius:50%;border:16px solid #ffd43bcc;box-shadow:0 0 70px #ff922baa,inset 0 0 70px #ff922b88;opacity:0}
 #boomFx.on .ring.r1{animation:boomRing 1s ease-out both}
 #boomFx.on .ring.r2{animation:boomRing 1.2s ease-out .12s both;border-color:#ff6b6bcc}
 @keyframes boomRays{0%{opacity:0;transform:translate(-50%,-50%) scale(.3) rotate(0)}18%{opacity:.85}100%{opacity:0;transform:translate(-50%,-50%) scale(1.7) rotate(75deg)}}
-#boomFx .rays{position:absolute;left:50%;top:50%;width:200vmax;height:200vmax;border-radius:50%;opacity:0;mix-blend-mode:screen;background:repeating-conic-gradient(from 0deg,#ffffff66 0deg 3deg,#ffffff00 3deg 13deg)}
+#boomFx .rays{position:absolute;left:50%;top:50%;width:110vmax;height:110vmax;border-radius:50%;opacity:0;background:repeating-conic-gradient(from 0deg,#ffffff66 0deg 3deg,#ffffff00 3deg 13deg)}
 #boomFx.on .rays{animation:boomRays 1.15s ease-out both}
 #boomFx .txt{position:absolute;left:50%;top:50%;white-space:nowrap;opacity:0;font-weight:900;font-style:italic;letter-spacing:2px;font-size:clamp(46px,11vw,112px);color:#ffec99;-webkit-text-stroke:3px #8a2b00;paint-order:stroke fill;text-shadow:0 0 20px #ff922b,0 0 60px #ff6b00,0 8px 0 #a33a00,0 12px 30px #000000aa}
 #boomFx.on .txt{animation:boomTxt 1.55s cubic-bezier(.2,1.3,.3,1) both}
 #boomFx .db{position:absolute;left:50%;top:50%;width:12px;height:12px;border-radius:50%;opacity:0;background:radial-gradient(circle,#fff,#ffa94d 58%,#e8590c);box-shadow:0 0 14px #ff922b}
 #boomFx.on .db{animation:boomDebris 1.1s ease-out both}
 @keyframes tableBlast{0%{transform:none}10%{transform:translate(6px,7px) scale(1.006)}24%{transform:translate(-8px,-5px) rotate(-.45deg) scale(1.004)}40%{transform:translate(6px,4px) rotate(.35deg)}58%{transform:translate(-4px,3px)}76%{transform:translate(2px,-2px)}100%{transform:none}}
-#table.blast{animation:tableBlast .6s cubic-bezier(.36,.07,.19,.97) both}
+#table.blast{animation:tableBlast .6s cubic-bezier(.36,.07,.19,.97) both;will-change:transform}
 /* 背景壁纸 */
 body.wp{background:transparent}
 body.wp::before{content:"";position:fixed;inset:0;z-index:-2;background-image:var(--wp-img);background-size:cover;background-position:center;background-repeat:no-repeat}
 body.wp::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#0b12201a,#0b12204d)}
 body.wp #lobby{background:#fffffff2}
 /* 牌桌各块：深色玻璃，跟壁纸一个调 */
-body.wp #top,body.wp .seat,body.wp #center,body.wp #chat,body.wp #ailog{background:linear-gradient(180deg,#0f172ae6,#0f1726cc);border:1px solid #ffffff26;color:#f1f3f5;box-shadow:0 12px 30px #00000059,inset 0 1px 0 #ffffff1f;-webkit-backdrop-filter:blur(4px) saturate(1.2);backdrop-filter:blur(4px) saturate(1.2)}
+body.wp #top,body.wp .seat,body.wp #center,body.wp #chat,body.wp #ailog{background:linear-gradient(180deg,#0f172af5,#0f1726eb);border:1px solid #ffffff26;color:#f1f3f5;box-shadow:0 12px 30px #00000059,inset 0 1px 0 #ffffff1f}
 body.wp #top{border-radius:14px}
 body.wp .seat.turn{outline:2px solid #ffd43b;box-shadow:0 0 0 4px #ffd43b33,0 12px 30px #00000059}
 body.wp .seat .sc,body.wp .seat .bids,body.wp #multInfo{color:#ced4da}
@@ -376,6 +380,43 @@ body.wp #top button.ghost,body.wp #actions button.ghost{background:#ffffff1f;col
 body.wp #actions button{box-shadow:0 8px 20px #0000004d}
 body.wp #result{background:#0b1220b8}
 #bgBtn{min-height:36px;padding:0 12px;font-size:14px;flex:0 0 auto}
+/* 发牌动作：荷官双手从正前方伸入，依次给三家发牌 */
+#dealFx{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
+#dealFx.hidden{display:none}
+.dhand{position:absolute;top:54px;width:calc(112px * var(--dh,1));height:calc(188px * var(--dh,1));opacity:0;transform:translateY(-74%);transition:transform .62s cubic-bezier(.16,1,.3,1),opacity .4s ease;-webkit-mask-image:linear-gradient(to bottom,#0000 0,#000 20%);mask-image:linear-gradient(to bottom,#0000 0,#000 20%)}
+#dealFx.on .dhand{opacity:1;transform:translateY(0)}
+.dhand.l{left:50%;margin-left:calc(-132px * var(--dh,1) - var(--dfar,0px))}
+.dhand.r{left:50%;margin-left:calc(20px * var(--dh,1) + var(--dfar,0px))}
+.dhand .dhi{width:100%;height:100%;transform-origin:50% 100%}
+.dhand.l .dhi{transform:scaleX(-1)}
+.dhand .dhf{width:100%;height:100%;transform-origin:50% 100%}
+.dhand.flick .dhf{animation:dealFlick .17s cubic-bezier(.3,1.5,.5,1)}
+@keyframes dealFlick{0%{transform:translateY(0) rotate(0)}42%{transform:translateY(10px) rotate(3deg)}100%{transform:translateY(0) rotate(0)}}
+.dhand svg{display:block;width:100%;height:100%;filter:drop-shadow(0 8px 14px #00000038);transform:rotate(186deg);transform-origin:50% 50%}
+.dealTip{position:absolute;left:50%;top:42%;z-index:2;transform:translate(-50%,-50%);padding:9px 24px;border-radius:14px;background:#0f172ae6;border:1px solid #ffd43b55;color:#ffe066;font-size:clamp(15px,3.4vw,20px);font-weight:800;letter-spacing:2px;opacity:0;transition:opacity .3s;box-shadow:0 12px 30px #000000a6;white-space:nowrap}
+#dealFx.on .dealTip{opacity:1}
+#hand{transition:opacity .3s ease}
+body.dealing #hand{opacity:0;pointer-events:none}
+body.dealing #centerMsg{visibility:hidden}
+body.dealing #actions button[data-act="play"],body.dealing #actions button[data-act="pass"],body.dealing #actions button[data-act="hint"],body.dealing #actions button[data-act="clear"]{pointer-events:none;opacity:.5}
+.fly{position:absolute;width:46px;height:64px;border-radius:7px;background:repeating-linear-gradient(45deg,#7c3aed,#7c3aed 6px,#6d28d9 6px,#6d28d9 12px);border:2px solid #fff;box-shadow:0 8px 18px #0006;will-change:transform,opacity}
+@media(max-width:860px){
+  .dhand{width:calc(72px * var(--dh,1));height:calc(122px * var(--dh,1));top:62px}
+  .dhand.l{margin-left:calc(-86px * var(--dh,1) - var(--dfar,0px))}
+  .dhand.r{margin-left:calc(14px * var(--dh,1) + var(--dfar,0px))}
+  .dealTip{top:46%;font-size:14px;padding:7px 18px;letter-spacing:1px}
+  .fly{width:34px;height:48px;border-width:1.5px}
+}
+/* 发牌调参台（?lab=1 打开） */
+#dealLab{position:fixed;right:12px;bottom:12px;z-index:70;width:252px;max-height:76vh;overflow:auto;background:#0f172af7;border:1px solid #ffffff29;border-radius:14px;padding:10px 12px;color:#e9ecef;font-size:13px;box-shadow:0 18px 40px #000000a6}
+#dealLab.hidden{display:none}
+#dealLab .labHead{display:flex;align-items:center;justify-content:space-between;font-weight:800;color:#ffe066;margin-bottom:6px}
+#dealLab .labHead button{min-height:26px;padding:0 8px;font-size:12px}
+#dealLab label{display:block;margin:6px 0;color:#ced4da}
+#dealLab label b{float:right;color:#fff}
+#dealLab input[type=range]{width:100%;margin-top:3px}
+#dealLab .labRow{display:flex;gap:6px;margin-top:10px}
+#dealLab .labRow button{flex:1;min-height:34px;font-size:13px;padding:0 6px}
 </style>
 </head>
 <body>
@@ -443,7 +484,58 @@ body.wp #result{background:#0b1220b8}
 
 <div id="boomFx"><span class="flash"></span><span class="vig"></span><span class="rays"></span><span class="core"></span><span class="ring r1"></span><span class="ring r2"></span><span class="txt"></span></div>
 
+<div id="dealFx" class="hidden" aria-hidden="true">
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <linearGradient id="dskin" x1="0" y1="0" x2=".25" y2="1">
+        <stop offset="0" stop-color="#fbdfc9"/><stop offset=".5" stop-color="#efc2a1"/><stop offset="1" stop-color="#d99b78"/>
+      </linearGradient>
+      <linearGradient id="dsleeve" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2c3647"/><stop offset="1" stop-color="#131922"/>
+      </linearGradient>
+      <g id="dhandShape">
+        <path d="M20 200 L20 158 Q20 138 42 133 L78 133 Q98 138 98 158 L98 200 Z" fill="url(#dsleeve)"/>
+        <path d="M22 146 L96 146 L96 159 Q60 152 22 159 Z" fill="#f8fafc" opacity=".94"/>
+        <g fill="#f8f4ea">
+          <circle cx="38" cy="139" r="3.8"/><circle cx="50" cy="141" r="3.8"/><circle cx="62" cy="142" r="3.8"/><circle cx="74" cy="141" r="3.8"/><circle cx="86" cy="139" r="3.8"/>
+        </g>
+        <path d="M30 146 Q22 120 28 96 Q34 72 52 68 L72 68 Q88 74 92 96 Q98 120 88 146 Z" fill="url(#dskin)"/>
+        <g fill="url(#dskin)" stroke="#c9896a" stroke-opacity=".38" stroke-width="1.2">
+          <rect x="30" y="20" width="14" height="66" rx="7" transform="rotate(-6 37 53)"/>
+          <rect x="46" y="6" width="15" height="80" rx="7.5" transform="rotate(-2 53.5 46)"/>
+          <rect x="63" y="14" width="14" height="72" rx="7" transform="rotate(3 70 50)"/>
+          <rect x="78" y="32" width="12" height="56" rx="6" transform="rotate(8 84 60)"/>
+          <rect x="54" y="94" width="13" height="54" rx="6.5" transform="rotate(41 60.5 121)"/>
+        </g>
+        <g fill="#fff" opacity=".4">
+          <ellipse cx="37" cy="24" rx="4.4" ry="5.8" transform="rotate(-6 37 24)"/>
+          <ellipse cx="53.5" cy="10" rx="4.8" ry="6.2" transform="rotate(-2 53.5 10)"/>
+          <ellipse cx="70" cy="18" rx="4.4" ry="5.8" transform="rotate(3 70 18)"/>
+          <ellipse cx="84" cy="36" rx="3.8" ry="5.2" transform="rotate(8 84 36)"/>
+          <ellipse cx="78" cy="100" rx="4.2" ry="5.4" transform="rotate(41 78 100)"/>
+        </g>
+      </g>
+    </defs>
+  </svg>
+  <div class="dealTip">发牌中… 请稍候</div>
+  <div class="dhand l"><div class="dhi"><div class="dhf"><svg viewBox="0 0 118 200"><use href="#dhandShape"/></svg></div></div></div>
+  <div class="dhand r"><div class="dhi"><div class="dhf"><svg viewBox="0 0 118 200"><use href="#dhandShape"/></svg></div></div></div>
+</div>
+
 <div id="result" class="hidden"><div id="resultBox"></div></div>
+
+<div id="dealLab" class="hidden">
+  <div class="labHead"><span>发牌调参台</span><button class="ghost" id="labClose">收起</button></div>
+  <label>每人数 <b id="vRounds">17</b><input id="rRounds" type="range" min="3" max="17" step="1"></label>
+  <label>发牌间隔 ms <b id="vGap">54</b><input id="rGap" type="range" min="30" max="140" step="2"></label>
+  <label>单张飞行 ms <b id="vDur">330</b><input id="rDur" type="range" min="200" max="700" step="10"></label>
+  <label>起手延迟 ms <b id="vT0">480</b><input id="rT0" type="range" min="0" max="900" step="20"></label>
+  <label>底牌飞行 ms <b id="vBottom">600</b><input id="rBottom" type="range" min="300" max="1600" step="20"></label>
+  <label>手大小 <b id="vScale">1</b><input id="rScale" type="range" min="0.6" max="1.5" step="0.05"></label>
+  <label>双手间距 px <b id="vFar">0</b><input id="rFar" type="range" min="-20" max="60" step="2"></label>
+  <div class="labRow"><button id="labReplay">重播</button><button id="labReset" class="ghost">重置</button><button id="labCopy" class="ghost">复制</button></div>
+  <div style="color:#868e96;font-size:12px;margin-top:8px">在房间内点「重播」预览；参数自动保存在本机</div>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -457,9 +549,17 @@ function flashCombo(text, brk, lv){
   el.className = brk ? 'brk' : 'on lv' + Math.min(Math.max(lv || 2, 2), 6);
 }
 function flashBreakFx(){
-  const ce = $('center'), tb = $('table');
+  const ce = $('center');
   ce.classList.remove('brk'); void ce.offsetWidth; ce.classList.add('brk');
-  tb.classList.remove('shake'); void tb.offsetWidth; tb.classList.add('shake');
+  tableFx('shake', 440);
+}
+/* 整桌抖动/爆炸位移 */
+const tableFxTimers = {};
+function tableFx(cls, ms){
+  const tb = $('table'); if(!tb) return;
+  tb.classList.remove(cls); void tb.offsetWidth; tb.classList.add(cls);
+  clearTimeout(tableFxTimers[cls]);
+  tableFxTimers[cls] = setTimeout(()=>{ tb.classList.remove(cls); }, ms);
 }
 // 炸弹爆炸：全屏覆盖所有人（每个客户端各自播放）
 function fireBomb(rocket){
@@ -468,10 +568,10 @@ function fireBomb(rocket){
   el.querySelector('.txt').textContent = rocket ? '💥 王炸 💥' : '💥 炸弹 💥';
   el.querySelectorAll('.db').forEach(n => n.remove());
   const frag = document.createDocumentFragment();
-  for(let i=0;i<26;i++){
+  for(let i=0;i<16;i++){
     const d = document.createElement('span');
     d.className = 'db';
-    const a = (Math.PI * 2 * i) / 26 + Math.random() * .25;
+    const a = (Math.PI * 2 * i) / 16 + Math.random() * .25;
     const r = 240 + Math.random() * 320;
     d.style.setProperty('--dx', (Math.cos(a) * r).toFixed(0) + 'px');
     d.style.setProperty('--dy', (Math.sin(a) * r).toFixed(0) + 'px');
@@ -480,11 +580,128 @@ function fireBomb(rocket){
   }
   el.appendChild(frag);
   el.className = ''; void el.offsetWidth; el.className = 'on';
-  const tb = $('table');
-  tb.classList.remove('blast'); void tb.offsetWidth; tb.classList.add('blast');
+  tableFx('blast', 1750);
   clearTimeout(fireBomb._t);
-  fireBomb._t = setTimeout(() => { el.className = ''; tb.classList.remove('blast'); }, 1750);
+  fireBomb._t = setTimeout(() => { el.className = ''; }, 1750);
 }
+/* 发牌动作：荷官双手从正前方伸入，按 左家→右家→自己 逐张发牌，最后三张底牌飞向中央 */
+const DEAL_DEF = {rounds:17, gap:54, dur:330, t0:480, bottomDur:600, handScale:1, handFar:0};
+let DEAL = Object.assign({}, DEAL_DEF);
+try{ Object.assign(DEAL, JSON.parse(localStorage.getItem('ddz_deal_cfg') || '{}') || {}); }catch(_){}
+document.documentElement.style.setProperty('--dh', DEAL.handScale);
+document.documentElement.style.setProperty('--dfar', DEAL.handFar + 'px');
+let dealing = false;
+let dealPrevPhase = '';
+let dealTimers = [];
+function finishDeal(instant){
+  const fx = $('dealFx');
+  dealing = false;
+  document.body.classList.remove('dealing');
+  dealTimers.forEach(clearTimeout);
+  dealTimers = [];
+  if(fx){
+    fx.classList.remove('on');
+    if(instant){ fx.classList.add('hidden'); fx.querySelectorAll('.fly').forEach(n => n.remove()); }
+  }
+}
+function playDeal(){
+  const fx = $('dealFx'); if(!fx || dealing) return;
+  if(!state || !state.room) return;
+  const sL = $('oppL'), sR = $('oppR'), sMe = $('me');
+  if(!sL || !sR || !sMe) return;
+  const seatRects = [sL, sR, sMe].map(el => el.getBoundingClientRect());
+  dealing = true;
+  document.body.classList.add('dealing');
+  fx.classList.remove('hidden');
+  void fx.offsetWidth;
+  fx.classList.add('on');
+  const hl = fx.querySelector('.dhand.l'), hr = fx.querySelector('.dhand.r');
+  // 双手停在顶部信息栏下方（不受入场位移动画影响）
+  const topRect = $('top').getBoundingClientRect();
+  const topY = Math.max(8, Math.round(topRect.bottom - 10));
+  hl.style.top = topY + 'px';
+  hr.style.top = topY + 'px';
+  // 用 offset* 计算指尖位置，避免读到滑入动画中途的 transform
+  const pts = [
+    { x: hl.offsetLeft + hl.offsetWidth * .5, y: hl.offsetTop + hl.offsetHeight - 30 },
+    { x: hr.offsetLeft + hr.offsetWidth * .5, y: hr.offsetTop + hr.offsetHeight - 30 }
+  ];
+  const centers = seatRects.map(r => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }));
+  let seq = 0;
+  const spawn = (target, delay, lift, dur) => {
+    const p = pts[seq % 2];
+    const d = document.createElement('div');
+    d.className = 'fly';
+    d.style.left = p.x + 'px';
+    d.style.top = p.y + 'px';
+    fx.appendChild(d);
+    const dx = target.x - p.x, dy = target.y - p.y;
+    const rot = (seq % 2 ? 1 : -1) * (8 + (seq % 3) * 3);
+    const anim = d.animate([
+      { transform: 'translate(-50%,-50%) rotate(0deg) scale(1)', opacity: 1 },
+      { transform: `translate(-50%,-50%) translate(${dx * .5}px,${dy * .44 + lift}px) rotate(${rot * .6}deg) scale(.92)`, opacity: 1, offset: .55 },
+      { transform: `translate(-50%,-50%) translate(${dx}px,${dy}px) rotate(${rot}deg) scale(.6)`, opacity: 0 }
+    ], { duration: dur || 340, delay, easing: 'cubic-bezier(.25,.7,.3,1)', fill: 'both' });
+    anim.onfinish = () => d.remove();
+    const hand = seq % 2 ? hr : hl;
+    hand.classList.remove('flick');
+    void hand.offsetWidth;
+    hand.classList.add('flick');
+    clearTimeout(hand._flickT);
+    hand._flickT = setTimeout(() => hand.classList.remove('flick'), 190);
+    seq++;
+  };
+  // 每人 17 张，三家轮流发；全部发齐（含底牌）前锁定叫分/出牌
+  const t0 = DEAL.t0, gap = DEAL.gap, ROUNDS = Math.max(3, DEAL.rounds | 0);
+  for(let i = 0; i < ROUNDS; i++){
+    for(let k = 0; k < 3; k++) spawn(centers[k], t0 + (i * 3 + k) * gap, 16, DEAL.dur);
+  }
+  const dealEnd = t0 + (ROUNDS * 3 - 1) * gap + DEAL.dur;
+  const ce = $('center').getBoundingClientRect();
+  const cpt = { x: ce.left + ce.width / 2, y: ce.top + ce.height * .42 };
+  for(let i = 0; i < 3; i++) spawn(cpt, dealEnd - 100 + i * 130, 8, DEAL.bottomDur);
+  const doneAt = dealEnd + 3 * 130 + DEAL.bottomDur + 60;
+  dealTimers.push(setTimeout(() => {
+    finishDeal(false);
+    render();
+    dealTimers.push(setTimeout(() => {
+      fx.classList.add('hidden');
+      fx.querySelectorAll('.fly').forEach(n => n.remove());
+    }, 700));
+  }, doneAt));
+}
+/* 发牌调参台：地址后加 ?lab=1 打开 */
+function applyDealCfg(){
+  localStorage.setItem('ddz_deal_cfg', JSON.stringify(DEAL));
+  document.documentElement.style.setProperty('--dh', DEAL.handScale);
+  document.documentElement.style.setProperty('--dfar', DEAL.handFar + 'px');
+}
+function labInit(){
+  const panel = $('dealLab'); if(!panel) return;
+  panel.classList.remove('hidden');
+  const bind = (id, key) => {
+    const el = $(id), out = $('v' + id.slice(1));
+    if(!el) return;
+    el.value = DEAL[key];
+    out.textContent = DEAL[key];
+    el.oninput = () => {
+      DEAL[key] = +el.value;
+      out.textContent = el.value;
+      applyDealCfg();
+    };
+  };
+  bind('rRounds','rounds'); bind('rGap','gap'); bind('rDur','dur'); bind('rT0','t0');
+  bind('rBottom','bottomDur'); bind('rScale','handScale'); bind('rFar','handFar');
+  $('labClose').onclick = () => panel.classList.add('hidden');
+  $('labReplay').onclick = () => { if(state && state.room) playDeal(); else toast('先进一个房间'); };
+  $('labReset').onclick = () => { DEAL = Object.assign({}, DEAL_DEF); applyDealCfg(); labInit(); toast('已重置为默认'); };
+  $('labCopy').onclick = () => {
+    const t = JSON.stringify(DEAL);
+    if(navigator.clipboard) navigator.clipboard.writeText(t).then(()=>toast('参数已复制'), ()=>toast(t));
+    else toast(t);
+  };
+}
+if(new URLSearchParams(location.search).get('lab') === '1') labInit();
 /* 中央牌型名称：单顺子 / 双顺子（连对）/ 三顺（飞机）等，打出即弹出 */
 function showPlayType(last){
   const el = $('playType');
@@ -550,9 +767,13 @@ function cardHTML(c, cls, i, extra){
 const cardsHTML = (list, cls) => (list||[]).map((c,i)=>cardHTML(c, cls, i)).join('');
 
 // 手牌自适应：相邻牌轻微堆叠，按容器宽度缩放牌面，保证整手牌一次全部露出、不出横向滚动条
+let fitKey = '';
 function fitHand(){
   const el = $('hand'); if(!el) return;
   const n = el.children.length; if(!n) return;
+  const key = n + '|' + el.clientWidth + '|' + window.innerWidth + '|' + window.innerHeight;
+  if(key === fitKey) return;
+  fitKey = key;
   const cs = getComputedStyle(el);
   const avail = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   if(avail <= 0) return;
@@ -720,12 +941,15 @@ function seatHTML(s, r, idx){
 
 function render(){
   if(!state) return;
-  if(!state.room){ if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; $('aiLog').innerHTML='<div class="ai-empty">大模型电脑决策时，这里会显示它的选择和理由</div>'; $('emojiPanel').classList.add('hidden'); } sel.clear(); show('lobby'); renderLobby(); $('result').classList.add('hidden'); return; }
+  if(!state.room){ if(dealing) finishDeal(true); if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; $('aiLog').innerHTML='<div class="ai-empty">大模型电脑决策时，这里会显示它的选择和理由</div>'; $('emojiPanel').classList.add('hidden'); } sel.clear(); show('lobby'); renderLobby(); $('result').classList.add('hidden'); return; }
   curRoom = state.room.code;
   show('table');
   const r = state.room, me = r.you_seat;
   const left = (me+2)%3, right = (me+1)%3;
   const seats = r.seats;
+  if(dealing && (r.phase === 'waiting' || r.phase === 'over')) finishDeal(true);
+  if(r.phase === 'bidding' && dealPrevPhase && dealPrevPhase !== 'bidding') setTimeout(playDeal, 120);
+  dealPrevPhase = r.phase;
   $('roomInfo').textContent = `${r.name} #${r.code} · 第 ${r.round} 局 · ${PHASE[r.phase]||''}`;
   $('multInfo').textContent = r.phase==='bidding' ? (r.highest?`当前最高 ${r.highest} 分`:'等待叫分') :
     (r.base?`底分 ${r.base}（叫分）· 炸弹 ${r.bombs} 个 · 当前倍率 ×${Math.pow(2,r.bombs)}` : '等待叫分');
@@ -766,9 +990,9 @@ function render(){
   if(lk && lk !== lastPlayKey){
     lastPlayKey = lk;
     showPlayType(r.last);
-    const ce = $('center'), tb = $('table');
+    const ce = $('center');
     ce.classList.remove('boom'); void ce.offsetWidth; ce.classList.add('boom');
-    tb.classList.remove('shake'); void tb.offsetWidth; tb.classList.add('shake');
+    tableFx('shake', 460);
     // 连打统计：同一人连续出牌（靠另两家不断过牌）；第一次不计，从第二次起出特效
     const seatNow = r.last.seat;
     if(seatNow === comboSeat) comboNum++;
@@ -882,15 +1106,26 @@ function renderResult(r, me){
   box.classList.remove('hidden');
 }
 
+function syncSelButtons(r, me){
+  const act = $('actions'); if(!act) return;
+  const bPlay = act.querySelector('button[data-act="play"]');
+  const bClear = act.querySelector('button[data-act="clear"]');
+  if(bPlay) bPlay.disabled = !(r.turn===me && sel.size);
+  if(bClear) bClear.disabled = !sel.size;
+}
 $('hand').onclick = e=>{
+  if(dealing) return;
   const el = e.target.closest('.card'); if(!el) return;
   const c = +el.dataset.c;
   if(sel.has(c)) sel.delete(c); else sel.add(c);
-  render();
+  el.classList.toggle('sel', sel.has(c));
+  const r = state && state.room;
+  if(r) syncSelButtons(r, r.you_seat);
 };
 function onAction(e){
   const b = e.target.closest('button'); if(!b || b.disabled) return;
   const r = state && state.room; if(!r) return;
+  if(dealing && ['play','pass','clear','hint'].indexOf(b.dataset.act) >= 0) return;
   if(b.dataset.bid!==undefined){ sel.clear(); post('ddz_bid',{score:+b.dataset.bid}); return; }
   const act = b.dataset.act;
   if(act==='play'){ const cards=[...sel]; post('ddz_play',{cards}).then(j=>{ if(j&&j.ok) sel.clear(); }); }
@@ -910,13 +1145,24 @@ $('resultBox').onclick = onAction;
 $('oppL').onclick = onAction;
 $('oppR').onclick = onAction;
 
+const cdCache = [{el:null,t:''},{el:null,t:''},{el:null,t:''}];
 function tick(){
   const r = state && state.room;
-  for(let i=0;i<3;i++){ const el=$('cd'+i); if(el) el.textContent=''; }
-  if(!r || !r.deadline) return;
-  const left = Math.max(0,(r.deadline-(Date.now()+clockOffset))/1000);
-  const el = $('cd'+r.turn);
-  if(el) el.textContent = (r.phase==='bidding'?'叫分':'出牌') + ' 倒计时 ' + Math.ceil(left) + ' 秒';
+  let txt = '', turn = -1;
+  if(r && r.deadline){
+    const left = Math.max(0,(r.deadline-(Date.now()+clockOffset))/1000);
+    txt = (r.phase==='bidding'?'叫分':'出牌') + ' 倒计时 ' + Math.ceil(left) + ' 秒';
+    turn = r.turn;
+  }
+  for(let i=0;i<3;i++){
+    const el = $('cd'+i);
+    const t = i===turn ? txt : '';
+    const c = cdCache[i];
+    if(c.el !== el || c.t !== t){
+      if(el) el.textContent = t;
+      c.el = el; c.t = t;
+    }
+  }
 }
 setInterval(tick,200);
 

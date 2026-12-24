@@ -101,6 +101,11 @@ h4{margin:0 0 8px}
 #banner{position:absolute;left:50%;top:12px;transform:translate(-50%,-16px) scale(.92);z-index:20;pointer-events:none;opacity:0;padding:10px 22px;border-radius:14px;background:linear-gradient(180deg,#0f172af2,#0f1726e0);border:1px solid #ffd43b66;color:#ffe066;font-size:clamp(15px,3.6vw,22px);font-weight:800;letter-spacing:1px;box-shadow:0 14px 38px #000000a6,0 0 22px #ffd43b3d,inset 0 1px 0 #ffffff1f;max-width:92%;text-align:center}
 #banner.show{animation:bannerIn 2.9s cubic-bezier(.2,1.2,.3,1) both}
 #banner small{display:block;font-size:12px;font-weight:400;letter-spacing:0;color:#ced4da;margin-top:3px}
+/* 弹幕：只在幕布顶部两条窄带横向滚动，避开中央画作主体 */
+#danmaku{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:6}
+.dmk{position:absolute;left:100%;white-space:nowrap;font-size:clamp(12px,2.6vw,15px);font-weight:600;color:#fff;background:#00000059;border-radius:999px;padding:3px 12px;text-shadow:0 1px 3px #000c;will-change:transform}
+.dmk b{color:#ffe066;margin-right:6px}
+body.wp .dmk{background:#0f172ad9;border:1px solid #ffffff26}
 
 #chat{display:flex;flex-direction:column}
 #chatLog{flex:1;overflow:auto;font-size:14px;min-height:120px}
@@ -261,6 +266,7 @@ body.wp #top button.ghost{background:#ffffff1f;border-color:#ffffff33;color:#dee
       <canvas id="cv" width="960" height="720"></canvas>
       <div id="fx"><i class="flash"></i><i class="wrongMask"></i><i class="ring"></i><b class="bigTxt">猜对啦！</b></div>
       <div id="banner"></div>
+      <div id="danmaku"></div>
       <div id="overlay" class="hidden"></div>
     </div>
     <div id="tools" class="hidden">
@@ -415,8 +421,11 @@ function pos(e){ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)/
 function flush(){
   if(!buf.length) return;
   if(first) myOps++;
+  // 保留本批最后一个点作为下一批的起点，避免远端两批折线之间断开成虚线
+  const tail = buf[buf.length - 1];
   post('draw',{ops:[{t:'s',c:ink(),w:lw(),p:buf}], cont:!first});
-  buf=[]; first=false;
+  buf = drawing ? [tail] : [];
+  first = false;
 }
 function flushLater(){ if(!flushTimer) flushTimer=setTimeout(()=>{flushTimer=0;flush();},40); }
 cv.addEventListener('pointerdown', e=>{
@@ -490,12 +499,38 @@ $('confirmMask').onclick = e=>{
 $('skipBtn').onclick = ()=>{ if(confirm('放弃本回合？')) post('skip'); };
 
 /* ---------- 聊天 ---------- */
+const DMK_LANES = [0.045, 0.165];
+const dmkBusy = [0, 0];
+function danmaku(name, text){
+  const stage = $('stage'), box = $('danmaku');
+  if(!stage || !box || !text) return;
+  const h = stage.clientHeight, w = stage.clientWidth;
+  if(!h || !w) return;
+  const now = performance.now();
+  const lane = dmkBusy[0] <= dmkBusy[1] ? 0 : 1;
+  const delay = Math.max(0, dmkBusy[lane] - now);
+  dmkBusy[lane] = now + delay + 1200;
+  const d = document.createElement('div');
+  d.className = 'dmk';
+  d.innerHTML = (name ? '<b>'+esc(name)+'</b>' : '') + esc(text);
+  d.style.top = Math.round(h * DMK_LANES[lane]) + 'px';
+  box.appendChild(d);
+  const dist = w + d.offsetWidth + 24;
+  const dur = Math.round(Math.min(9000, Math.max(4500, dist / 0.17)));
+  const anim = d.animate(
+    [{transform:'translateX(0)'},{transform:'translateX(-'+dist+'px)'}],
+    {duration:dur, delay:delay, easing:'linear', fill:'both'}
+  );
+  anim.onfinish = ()=>d.remove();
+  while(box.children.length > 12) box.firstElementChild.remove();
+}
 function addChat(m){
   const d=document.createElement('div');
   d.className='msg '+m.kind+(m.cid===cid?' mine':'');
   if(m.kind==='user') d.innerHTML='<b>'+esc(m.name)+'</b>'+esc(m.text);
   else if(m.kind==='sticker') d.innerHTML='<b>'+esc(m.name)+'</b><img src="'+esc(m.url)+'" loading="lazy">';
   else d.textContent=m.text;
+  if(m.kind==='user') danmaku(m.name, m.text);
   const log=$('chatLog');
   const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 150;
   log.appendChild(d);
@@ -552,7 +587,7 @@ const PHASE = {waiting:'准备中', choosing:'选词中', drawing:'作画中', r
 function render(){
   if(!state) return;
   if(state.lobby) CATS = state.lobby.categories;
-  if(!state.room){ if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; } show('login'); renderLobby(); return; }
+  if(!state.room){ if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; const dk=$('danmaku'); if(dk) dk.innerHTML=''; } show('login'); renderLobby(); return; }
   curRoom=state.room.code; show('game'); renderGame(); watchFlow(state.room);
 }
 /* 回合切换提示：新一轮谁画、下一题什么时候来，一眼看得见 */
@@ -625,10 +660,10 @@ function renderGame(){
     ov='<h3>等待开始</h3><div>当前 '+r.players.length+' 人，至少需要 2 名玩家</div>'+(isHost?'<button data-act="start"'+(r.players.length<2?' disabled':'')+'>开始游戏</button>':'<div>等待房主开始游戏…</div>');
   }
   else if(r.phase==='choosing'){
-    word='？ ？ ？'; sub=isDrawer?'10 秒内选一个词，可点「换一批」换词':`${esc(nameOf(r.drawer))} 正在选词…`;
+    word=''; sub=isDrawer?'10 秒内选一个词，可点「换一批」换词':`${esc(nameOf(r.drawer))} 正在选词…`;
     ov = isDrawer ? '<h3>选一个词开始画 <span id="chooseLeft" style="font-size:14px;color:#f08c00;font-weight:400"></span></h3>'+r.choices.map((w,i)=>`<button data-pick="${i}">${esc(w)}</button>`).join('')+'<button class="ghost" data-act="reroll">换一批</button>' : `<h3>${esc(nameOf(r.drawer))} 正在选词…</h3>`;
   } else if(r.phase==='drawing'){
-    word = r.mask ? r.mask.split('').join(' ') : (r.word_len ? '□ '.repeat(r.word_len).trim() : '？ ？ ？');
+    word = r.mask ? r.mask.split('').join(' ') : (r.word_len ? '？'.repeat(r.word_len).split('').join(' ') : '');
     sub = isDrawer ? '你来画！让别人猜' : `已猜对 ${r.guessed}/${r.guessers}`;
     if(r.word_len) sub+=` · 答案 ${r.word_len} 个字`;
     if(r.category) sub+=` · 分类：<b class="cat">${esc(r.category)}</b>`;

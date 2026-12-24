@@ -222,12 +222,10 @@ def cat_hint(room, p):
 
 
 def word_len_for(room, p):
-    """字数和分类一起公布：只有作画者，或提示时间已到时才下发。"""
+    """字数始终公布（用于顶部问号提示），词本身只在作画者或结算时公布。"""
     if room.phase != "drawing" or not room.word:
         return 0
-    if p.cid == room.drawer or cat_hint_on(room):
-        return len(room.word)
-    return 0
+    return len(room.word)
 
 
 def state_for(p):
