@@ -63,8 +63,8 @@ DEFAULT_BOT_PROFILE = {
     "compare_multi": 0.45,
     "late_compare": 0.25,
 }
-# 道具赛专属道具：偷天换日（换自己的牌）/ 移花接木（换对手的牌）
-ITEM_NAMES = {"self": "偷天换日", "other": "移花接木"}
+# 道具赛专属道具：换牌（可换自己或未弃牌对手的手牌，换后进入暗牌状态）/ 透视（私看一名对手手牌）
+ITEM_NAMES = {"swap": "换牌", "peek": "透视"}
 ITEM_LIMIT = 1  # 每名玩家每局每种道具的可用次数
 
 
@@ -152,7 +152,7 @@ def strength(cards):
 
 
 class Game:
-    def __init__(self, rng=None, first=None, players=3, active=None, bot_modes=None, base=1, scores=None, items=False, items_init=None):
+    def __init__(self, rng=None, first=None, players=3, active=None, bot_modes=None, base=1, scores=None, items=False, items_init=None, reads_init=None):
         self.rng = rng or random.Random()
         self.base = max(1, int(base or 1))
         self.ante = self.base
@@ -180,7 +180,8 @@ class Game:
             # 与房间共享同一份道具库存（跨局保留，房间结算时也会追加发放）
             self.items_left = items_init
         else:
-            self.items_left = [{"self": ITEM_LIMIT, "other": ITEM_LIMIT} for _ in range(n)]
+            self.items_left = [{"swap": ITEM_LIMIT, "peek": ITEM_LIMIT} for _ in range(n)]
+        self.peeks = {}
         self.seen = [False] * n
         self.alive = list(act)
         self.folded = [False] * n
@@ -199,6 +200,12 @@ class Game:
             for m in self.bot_modes
         ]
         self.last_raise = None
+        # 与房间共享的对手超注“可信度”统计（跨局保留：raises/overs/over_show_n/over_show_strong）
+        if isinstance(reads_init, list) and len(reads_init) >= n:
+            self.reads = reads_init
+        else:
+            self.reads = [{} for _ in range(n)]
+        self._overs_this_round = set()
         self.phase = "playing"
         self.turn_count = 0
         self.last = None
@@ -209,6 +216,48 @@ class Game:
                 if self.scores is not None:
                     pay = min(pay, self.scores[i])
                 self._pay(i, pay)
+
+    def _read_stats(self, seat):
+        st = self.reads[seat] if 0 <= seat < len(self.reads) else None
+        if not isinstance(st, dict):
+            st = {}
+            if 0 <= seat < len(self.reads):
+                self.reads[seat] = st
+        return st
+
+    def _note_raise(self, seat, target):
+        st = self._read_stats(seat)
+        st["raises"] = st.get("raises", 0) + 1
+        if target >= 8 * self.base:
+            st["overs"] = st.get("overs", 0) + 1
+            self._overs_this_round.add(seat)
+
+    def _record_show(self, seat):
+        """记录“超注后亮牌”的真实牌力：对子及以上记为强牌。"""
+        if seat not in self._overs_this_round:
+            return
+        st = self._read_stats(seat)
+        st["over_show_n"] = st.get("over_show_n", 0) + 1
+        if classify(self.hands[seat])["type"] >= 1:
+            st["over_show_strong"] = st.get("over_show_strong", 0) + 1
+        self._overs_this_round.discard(seat)
+
+    def _over_cred(self, seat):
+        """基于对手超注后亮牌的历史，返回对其超注牌力的预期胜率倍数。"""
+        if seat is None or not (0 <= seat < self.n):
+            return 1.0
+        st = self.reads[seat] if seat < len(self.reads) else None
+        if not isinstance(st, dict):
+            return 1.0
+        n = int(st.get("over_show_n", 0))
+        if n <= 0:
+            return 1.0
+        rate = float(st.get("over_show_strong", 0)) / n
+        if rate <= 0.35 and (n >= 2 or int(st.get("overs", 0)) >= 3):
+            return 1.25  # 超注后常亮弱牌：按诈唬范围处理，抬高胜率评估
+        if n >= 2 and rate >= 0.75:
+            return 0.88  # 超注后基本都亮强牌：尊重其超注
+        return 1.0
 
     def _pay(self, seat, amount):
         self.spent[seat] += amount
@@ -326,6 +375,7 @@ class Game:
                 self.available(seat) or 0, cost)
         self.stake = target
         self._pay(seat, cost)
+        self._note_raise(seat, target)
         self.last = {"seat": seat, "type": "raise", "amount": cost, "stake": target,
                      "seen": self.seen[seat]}
         self.last_raise = {"seat": seat, "stake": target, "seen": self.seen[seat]}
@@ -369,6 +419,8 @@ class Game:
         self._pay(seat, cost)
         dark = not self.seen[seat]
         winner, loser = (seat, target) if compare(self.hands[seat], self.hands[target]) > 0 else (target, seat)
+        self._record_show(seat)
+        self._record_show(target)
         self.alive[loser] = False
         self.folded[loser] = True
         self.last = {"seat": seat, "type": "compare", "target": target,
@@ -389,59 +441,82 @@ class Game:
 
     def items_left_for(self, seat):
         if not self.items_enabled or not (0 <= seat < self.n):
-            return {"self": 0, "other": 0}
+            return {"swap": 0, "peek": 0}
         return dict(self.items_left[seat])
 
-    def _item_check(self, seat, kind):
+    def _item_check(self, seat, kind="swap"):
         err = self._can_act(seat)
         if err:
             return err
         if not self.items_enabled:
             return "只有道具赛模式可以使用道具"
-        if kind in self.items_left[seat] and self.items_left[seat][kind] <= 0:
+        if kind not in ITEM_NAMES:
+            return "道具类型无效"
+        if self.items_left[seat].get(kind, 0) <= 0:
             return "「%s」本局已用完" % ITEM_NAMES[kind]
         return None
 
-    def use_item_self(self, seat, cards=None):
-        """偷天换日：从牌池随机抽 3 张牌替换自己的手牌（使用后视为已看牌）。"""
-        err = self._item_check(seat, "self")
-        if err:
-            return err
-        pool = self.item_pool()
-        if len(pool) < 3:
-            return "牌池剩余牌不足 3 张"
-        cs = self.rng.sample(pool, 3)
-        self.hands[seat] = sorted(cs)
-        self.seen[seat] = True
-        self.items_left[seat]["self"] -= 1
-        self.last = {"seat": seat, "type": "item_self", "name": ITEM_NAMES["self"]}
-        return None
+    def use_item(self, seat, target=None):
+        """换牌：从牌池随机抽 3 张牌替换自己或一名未弃牌对手的手牌，换后进入暗牌状态。
 
-    def use_item_other(self, seat, target, cards=None):
-        """移花接木：从牌池随机抽 3 张牌替换一名未弃牌对手的手牌。
-
-        替换后对方回到“未看牌”状态（之前看过或换过牌的认知作废），
-        直到对方再次开牌才会看到新牌；同一目标多次被道具作用时，只生效最后一次。
+        换自己时 75% 概率换到比当前牌型更强的牌；换对手时纯随机。
+        被换牌的一方（包括自己）回到“未看牌”状态，需重新看牌才能看到新牌。
         """
-        err = self._item_check(seat, "other")
+        err = self._item_check(seat, "swap")
         if err:
             return err
         try:
-            target = int(target)
+            tgt = seat if target is None else int(target)
         except (TypeError, ValueError):
             return "目标玩家无效"
-        if not (0 <= target < self.n) or target == seat:
+        if not (0 <= tgt < self.n):
             return "目标玩家无效"
-        if not self.alive[target]:
+        if tgt != seat and not self.alive[tgt]:
             return "对方已弃牌"
         pool = self.item_pool()
         if len(pool) < 3:
             return "牌池剩余牌不足 3 张"
         cs = self.rng.sample(pool, 3)
-        self.hands[target] = sorted(cs)
-        self.seen[target] = False
-        self.items_left[seat]["other"] -= 1
-        self.last = {"seat": seat, "type": "item_other", "target": target, "name": ITEM_NAMES["other"]}
+        if tgt == seat:
+            cur_key = classify(self.hands[seat])["key"]
+            want_better = self.rng.random() < 0.75
+            for _ in range(300):
+                cand = self.rng.sample(pool, 3)
+                if (classify(cand)["key"] > cur_key) == want_better:
+                    cs = cand
+                    break
+        self.hands[tgt] = sorted(cs)
+        self.seen[tgt] = False
+        # 目标手牌已发生变化，之前对其使用过的“透视”快照失效
+        for pk in self.peeks.values():
+            if pk.get("target") == tgt:
+                pk["stale"] = True
+                pk["cards"] = []
+        self.items_left[seat]["swap"] = max(0, int(self.items_left[seat].get("swap", 0)) - 1)
+        kind = "item_self" if tgt == seat else "item_other"
+        self.last = {"seat": seat, "type": kind, "target": tgt, "name": ITEM_NAMES["swap"]}
+        return None
+
+    def use_item_peek(self, seat, target):
+        """透视：查看一名未弃牌对手的手牌（仅自己可见），不消耗本回合行动。"""
+        err = self._item_check(seat, "peek")
+        if err:
+            return err
+        try:
+            tgt = int(target)
+        except (TypeError, ValueError):
+            return "目标玩家无效"
+        if not (0 <= tgt < self.n) or tgt == seat:
+            return "目标玩家无效"
+        if not self.alive[tgt]:
+            return "对方已弃牌"
+        h = sorted(self.hands[tgt])
+        info = classify(h)
+        self.items_left[seat]["peek"] = max(0, int(self.items_left[seat].get("peek", 0)) - 1)
+        snap = {"target": tgt, "cards": h, "text": info["text"], "stale": False}
+        self.peeks[seat] = snap
+        self.last = {"seat": seat, "type": "item_peek", "target": tgt,
+                     "cards": h, "text": info["text"], "name": ITEM_NAMES["peek"]}
         return None
 
     def _showdown(self, reason):
@@ -454,6 +529,9 @@ class Game:
     def _settle(self, winner, reason):
         if self.phase == "over":
             return
+        for i in range(self.n):
+            if self.active[i] and not self.folded[i]:
+                self._record_show(i)
         self.phase = "over"
         self.winner = winner
         self.result = {
@@ -487,6 +565,46 @@ class Game:
             if beat_all:
                 wins += 1
         return wins / trials if trials else 0.0
+
+    def bot_item(self, seat):
+        """道具赛电脑的换牌决策：返回 ("swap", target) 或 None，每回合最多用一次。"""
+        if not self.items_enabled or not (0 <= seat < self.n) or not self.alive[seat]:
+            return None
+        if self.items_left[seat].get("swap", 0) <= 0:
+            return None
+        if len(self.item_pool()) < 3:
+            return None
+        others = [i for i in range(self.n) if self.alive[i] and i != seat]
+        if not others:
+            return None
+        style = self.styles[seat]
+        alive_n = len(others) + 1
+        # 1) 自己牌很弱时换自己的牌（换完由行动逻辑重新看牌再打）
+        if self.seen[seat]:
+            p_win = self.estimate_win(seat, alive_n - 1)
+            if p_win < 0.30 and self.rng.random() < 0.75:
+                return ("swap", seat)
+        # 2) 透视：已看牌且场上有已看牌的对手时，有一定概率先看一眼再决定
+        if self.items_left[seat].get("peek", 0) > 0 and self.seen[seat]:
+            seen_ops = [i for i in others if self.seen[i]]
+            if not seen_ops and agg and agg["seat"] in others:
+                seen_ops = [agg["seat"]]
+            if seen_ops and self.rng.random() < 0.35:
+                return ("peek", self.rng.choice(seen_ops))
+        # 3) 换掉对手的牌：优先刚加注施压的对手，其次已看牌的对手，否则随机
+        agg = self.last_raise
+        if agg and agg["seat"] in others and self.alive[agg["seat"]]:
+            target, p = agg["seat"], 0.55
+        else:
+            seen_ops = [i for i in others if self.seen[i]]
+            if seen_ops:
+                target, p = self.rng.choice(seen_ops), 0.35
+            else:
+                target, p = self.rng.choice(others), 0.16
+        p *= 0.7 + 0.6 * min(1.0, style.get("bluff", 0.1) / 0.2)
+        if self.rng.random() < p:
+            return ("swap", target)
+        return None
 
     def bot_move(self, seat):
         """电脑/超时自动决策，返回 (action, arg)。不会返回 look，看牌后直接行动。"""
@@ -589,16 +707,58 @@ class Game:
         opp_n = max(1, alive_n - 1)
         p_win = self.estimate_win(seat, opp_n)
         p_one = p_win if opp_n == 1 else self.estimate_win(seat, 1)
+        # 单挑时若曾对对手使用“透视”且对方手牌未变，用真实胜负替代模拟胜率
+        pk = self.peeks.get(seat)
+        if pk and not pk.get("stale") and opp_n == 1:
+            tpk = pk.get("target")
+            if isinstance(tpk, int) and 0 <= tpk < self.n and tpk != seat and self.alive[tpk]:
+                p_win = 1.0 if compare(self.hands[seat], self.hands[tpk]) > 0 else 0.0
+                p_one = p_win
         cost = self.call_cost(seat)
         pot_odds = cost / max(1, self.pot + cost)
         req = pot_odds * style["call_lo"]
         avail = self.affordable_raises(seat)
         edge = p_win * alive_n
+        is_aggro = mode_key == "aggro"
+        hinfo = classify(self.hands[seat])
+        agg_seat = agg["seat"] if (agg and agg["seat"] != seat and self.alive[agg["seat"]]) else None
+        cred = self._over_cred(agg_seat) if agg_seat is not None else 1.0
+        if is_aggro:
+            # 1) 强牌保护：顺子及以上或 KK/AA 大对子，不因任何大注被吓跑
+            htype = hinfo["type"]
+            strong_hand = htype >= 2 or (htype == 1 and hinfo["key"][1][0] >= 13)
+            if strong_hand:
+                req = min(req, 0.25)
+            # 2) 超注可信度：面对高注（≥8 倍底分）时按对手超注后亮牌历史修正胜率
+            if stake >= 8 * unit and agg_seat is not None and cred != 1.0:
+                p_win = min(1.0, p_win * cred)
+                p_one = min(1.0, p_one * cred)
+                edge = p_win * alive_n
         if dark_pressure:
-            # 面对未看牌对手的高注时放宽抓诈唬范围，避免“高注必弃”
-            req *= 0.78
-            if p_one >= 0.42 and self.rng.random() < 0.32 * style["blind_call"]:
-                return ("call", None)
+            if is_aggro:
+                # 3) 动态门槛：对手超注越像诈唬越敢跟；历史超注多强牌则收紧
+                if cred >= 1.0:
+                    req *= 0.58 if dark_high else 0.68
+                    defend_p = 0.42
+                elif cred < 1.0:
+                    req *= 1.0
+                    defend_p = 0.12
+                else:
+                    req *= 0.8
+                    defend_p = 0.28
+                if p_one >= 0.42 and self.rng.random() < defend_p * style["blind_call"]:
+                    return ("call", None)
+            else:
+                # 面对未看牌对手的高注时放宽抓诈唬范围，避免“高注必弃”
+                req *= 0.78
+                if p_one >= 0.42 and self.rng.random() < 0.32 * style["blind_call"]:
+                    return ("call", None)
+        elif is_aggro and stake >= 8 * unit:
+            # 明牌超注：按对手超注可信度动态调整门槛，而不是硬按大注吓退
+            if cred < 1.0:
+                req *= 0.9
+            elif cred > 1.0:
+                req *= 0.75
         # 跟注阈值随机浮动：强随机模式波动大，弱随机模式小幅浮动
         req *= self.rng.uniform(noise_lo, noise_hi)
         if wild and self.rng.random() < profile["chaos"]:
@@ -617,10 +777,14 @@ class Game:
             if pick == "fold":
                 return ("fold", None)
             return ("call", None)
-        # 两人局胜率过半时可考虑比牌；多人局只在牌力明显领先时低概率清人
-        if target is not None and opp_n == 1 and self.stake >= 2 * unit and p_win >= 0.55 and (p_win >= 0.76 or self.rng.random() < profile["compare_heads"]):
+        # 激进模式：对子以上且力压单挑（p_one≥0.8）时，面对 ≥8 倍超注直接比牌验证
+        if (is_aggro and htype >= 1 and p_one >= 0.8 and stake >= 8 * unit
+                and target is not None and self.can_afford(seat, stake * 2)):
             return ("compare", target)
-        if target is not None and opp_n > 1 and p_win >= 0.45 and p_one >= 0.78 and self.rng.random() < profile["compare_multi"]:
+        # 两人局胜率过半即可考虑比牌（底注阶段也可主动开牌）；多人局牌力明显领先时低概率清人
+        if target is not None and opp_n == 1 and p_win >= 0.5 and (p_win >= 0.72 or self.rng.random() < profile["compare_heads"]):
+            return ("compare", target)
+        if target is not None and opp_n > 1 and p_win >= 0.4 and p_one >= 0.72 and self.rng.random() < profile["compare_multi"]:
             return ("compare", target)
         # 轮数不设上限，久局主动比牌打破一直跟注的僵局
         if target is not None and self.round_no() >= 6 and self.rng.random() < profile["late_compare"]:

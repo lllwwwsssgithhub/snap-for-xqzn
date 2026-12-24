@@ -155,6 +155,11 @@ h4{margin:0 0 8px}
 /* 道具赛道具 */
 #actions button.item{background:linear-gradient(180deg,#ffe066,#ffc078);border:1px solid #f59f00;color:#664d00;font-weight:700}
 #itemModal .modalBox{width:min(94vw,560px);max-width:560px}
+#peekPanel{margin:8px auto 0;max-width:600px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#peekPanel .peekCard{display:flex;align-items:center;gap:10px;padding:6px 12px;border-radius:12px;background:#1b1433cc;border:1px solid #b197fc66;color:#f3f0ff;font-size:13px;box-shadow:0 4px 14px #00000055}
+#peekPanel .peekCard.stale{color:#ffc9c9;border-color:#ff878766}
+#peekPanel .peekCards{display:flex;gap:5px}
+#peekPanel .peekCards .card{transform:scale(.8);transform-origin:center}
 #itemModal .raisePresets button.active{background:#ffd43b;border-color:#f59f00;color:#664d00;font-weight:700}
 .rules{font-size:15px;line-height:1.75}
 .rules ul{margin:0;padding-left:20px}
@@ -490,6 +495,7 @@ body.wp .rules b{color:#ffc078}
       </svg>
     </button>
   </div>
+  <div id="peekPanel" class="hidden"></div>
   <div id="actions"></div>
   <div id="side">
     <div id="chat">
@@ -543,10 +549,10 @@ body.wp .rules b{color:#ffc078}
 </div></div>
 
 <div id="reviveModal" class="modal hidden"><div class="modalBox">
-  <div class="modalHead"><h3>积分归零</h3></div>
-  <div class="modalTip">你的积分首次归零，请选择处理方式：离开房间或再拿一次积分续命（每场仅一次续命机会）。</div>
+  <div class="modalHead"><h3 id="reviveTitle">积分归零</h3><button class="ghost hidden" id="reviveClose" type="button">关闭</button></div>
+  <div id="reviveTip" class="modalTip">你的积分首次归零，请选择处理方式：离开房间或再拿一次积分续命（每场仅一次续命机会）。</div>
   <div id="reviveOptions" class="reviveOptions"></div>
-  <div class="modalTip">选择再拿一次积分后，需在限定局数内达到对应目标积分；未达到、挑战中积分归零或续命后再次归零，都会被移出本场并禁玩 30 分钟。</div>
+  <div class="modalTip" id="reviveFoot">选择再拿一次积分后，需在限定局数内达到对应目标积分；未达到、挑战中积分归零或续命后再次归零，都会被移出本场并禁玩 30 分钟。</div>
 </div></div>
 
 <div id="rulesModal" class="modal hidden"><div class="modalBox">
@@ -984,7 +990,7 @@ function fxOnState(r, me){
 function render(){
   if(!state) return;
   if(!state.room){
-    if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; lastCompareId=''; clearTimeout(compareTimer); clearTimeout(compareHideTimer); $('compareFx').classList.add('hidden'); $('compareFx').classList.remove('show'); $('emojiPanel').classList.add('hidden'); if($('actionLogModal')) $('actionLogModal').classList.add('hidden'); if($('compareModal')) $('compareModal').classList.add('hidden'); if($('reviveModal')) $('reviveModal').classList.add('hidden'); reviveRenderedKey=''; actionLogKey=''; handHidden=false; handRoundKey=''; }
+    if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; lastCompareId=''; clearTimeout(compareTimer); clearTimeout(compareHideTimer); $('compareFx').classList.add('hidden'); $('compareFx').classList.remove('show'); $('emojiPanel').classList.add('hidden'); if($('actionLogModal')) $('actionLogModal').classList.add('hidden'); if($('compareModal')) $('compareModal').classList.add('hidden'); if($('reviveModal')) $('reviveModal').classList.add('hidden'); loanOpen=false; reviveRenderedKey=''; actionLogKey=''; handHidden=false; handRoundKey=''; }
     $('result').classList.add('hidden');
     if(banRemaining() > 0) currentMode = '';
     if(!currentMode){ show('mode'); renderModeScreen(); }
@@ -1065,6 +1071,21 @@ function render(){
   }
   const meBase = seatHTML(seats[me], r, me);
   setHTML($('meInfo'), meBase + (r.seen && r.hand_text && !covered ? `<div class="sc">牌型：${esc(r.hand_text)}</div>` : ''));
+  // 透视面板：仅自己可见的对手手牌快照
+  const pks = (state.you && state.you.peeks) || {};
+  const pkKeys = Object.keys(pks);
+  if(pkKeys.length && r.phase === 'playing'){
+    $('peekPanel').classList.remove('hidden');
+    setHTML($('peekPanel'), pkKeys.map(k=>{
+      const pk = pks[k]; const t = seats[+k];
+      const nm = t && !t.empty ? t.name : ('座位' + (+k + 1));
+      if(pk.stale) return `<div class="peekCard stale">👁 透视 ${esc(nm)}：对方手牌已变化，透视失效</div>`;
+      return `<div class="peekCard"><span>👁 透视 ${esc(nm)} <b>${esc(pk.text || '')}</b></span><span class="peekCards">${(pk.cards || []).map(c=>cardHTML(c)).join('')}</span></div>`;
+    }).join(''));
+  } else {
+    $('peekPanel').classList.add('hidden');
+    setHTML($('peekPanel'), '');
+  }
   const pb = $('peekBtn');
   pb.classList.toggle('hidden', !canCover);
   pb.classList.toggle('covered', covered);
@@ -1109,11 +1130,15 @@ function renderActions(r, me){
   const pending = !!(state.you && state.you.revive_pending);
   const chips = s && !s.empty ? (s.chips_left != null ? s.chips_left : s.score) : 0;
   const maxRaise = r.raise_max != null ? r.raise_max : (s && !s.empty ? (s.seen ? Math.floor(chips/2) : chips) : 0);
+  const canLoan = !!(state.you && state.you.can_loan);
+  const loanBtn = (r.items_enabled && s && !s.empty && !s.bot && !s.gone)
+    ? `<button class="item" data-act="loan"${canLoan?'':' disabled'} title="天火三玄变：道具赛专属，本场未使用续命时可随时发动（每场限 1 次），积分立刻累加，本局马上可用于下注/比牌">天火三玄变…</button>`
+    : '';
   let h = '';
   if(r.phase==='waiting'){
     h = `<button data-act="addbot"${occ<maxP?'':' disabled'}>添加电脑</button>`+
         `<button data-act="start"${occ>=2 && !r.start_in?'':' disabled'}>${r.start_in?'即将开始':'开始游戏'}</button>`+
-        tg + `<button class="ghost" data-act="leave">离开房间</button>`;
+        loanBtn + tg + `<button class="ghost" data-act="leave">离开房间</button>`;
   } else if(r.phase==='playing'){
     if(mine && s){
       const call = callCost(r,s);
@@ -1137,15 +1162,17 @@ function renderActions(r, me){
       h += `<button class="ghost" data-act="fold"${mine?'':' disabled'}>弃牌</button>`;
     }
     if(r.items_enabled && s && !s.empty && !s.bot){
-      const it = (state.you && state.you.items) || {self:0, other:0};
-      h += `<button class="item" data-act="itemSelf"${mine && it.self>0?'':' disabled'} title="偷天换日：随机从牌池抽取 3 张牌替换自己的手牌，使用后视为已看牌">偷天换日 ×${it.self}</button>`;
-      h += `<button class="item" data-act="itemOther"${mine && it.other>0?'':' disabled'} title="移花接木：选择一名未弃牌对手，随机从牌池抽取 3 张牌替换其手牌（仅自己可见，对方开牌才会发现）">移花接木 ×${it.other}</button>`;
+      const it = (state.you && state.you.items) || {swap:0, peek:0};
+      const cnt = it.swap || 0;
+      const cntP = it.peek || 0;
+      h += `<button class="item" data-act="item"${mine && cnt>0?'':' disabled'} title="换牌：选择自己或一名未弃牌对手，随机从牌池抽取 3 张牌替换其手牌；换后进入暗牌状态（仅自己可见）">换牌 ×${cnt}</button>`;
+      h += `<button class="item" data-act="peek"${mine && cntP>0?'':' disabled'} title="透视：选择一名未弃牌对手，查看他的三张手牌（仅自己可见），不消耗本回合行动">透视 ×${cntP}</button>`;
     }
-    h += tg + `<button class="ghost" data-act="leave">离开房间</button>`;
+    h += tg + loanBtn + `<button class="ghost" data-act="leave">离开房间</button>`;
   } else {
     h = `<button data-act="again"${(s&&s.again)||pending?' disabled':''}>${pending?'请先选择':(s&&s.again?'已准备':'再来一局')}</button>`+
         (occ<maxP?'<button class="ghost" data-act="addbot">添加电脑</button>':'')+
-        tg + `<button class="ghost" data-act="leave">离开房间</button>`;
+        loanBtn + tg + `<button class="ghost" data-act="leave">离开房间</button>`;
   }
   setHTML($('actions'), h);
 }
@@ -1265,42 +1292,86 @@ function openCompareModal(){
     : '未看牌暗开需从第 3 轮开始；暗开后胜者保持暗牌状态，输家出局。';
   $('compareModal').classList.remove('hidden');
 }
+let loanOpen = false;
+function openLoanModal(){
+  const you = state && state.you;
+  const r = state && state.room;
+  if(!r || r.phase==='lobby') return;
+  if(!you || !you.can_loan){ toast('天火三玄变本场已无法发动（每场仅 1 次）'); return; }
+  if(!(you.revive_options||[]).length) return;
+  loanOpen = true;
+  renderRevive();
+}
 function renderRevive(){
   const modal = $('reviveModal');
   if(!modal) return;
-  const pending = !!(state && state.room && state.you && state.you.revive_pending);
-  modal.classList.toggle('hidden', !pending);
-  if(!pending){ reviveRenderedKey=''; return; }
-  const opts = state.you.revive_options || [];
-  const key = JSON.stringify(opts);
+  const pending = !!(state && state.you && state.you.revive_pending);
+  const canLoan = !!(state && state.you && state.you.can_loan);
+  if(pending){
+    loanOpen = false;
+    if($('reviveClose')) $('reviveClose').classList.add('hidden');
+    $('reviveTitle').textContent = '积分归零';
+    $('reviveTip').textContent = '你的积分首次归零，请选择处理方式：离开房间或再拿一次积分续命（每场仅一次续命机会）。';
+    modal.classList.remove('hidden');
+    renderReviveOptions(false);
+    return;
+  }
+  if(loanOpen && !canLoan) loanOpen = false;
+  if(loanOpen){
+    if($('reviveClose')) $('reviveClose').classList.remove('hidden');
+    $('reviveTitle').textContent = '天火三玄变';
+    $('reviveTip').textContent = '本场尚未使用续命机会，可随时发动「天火三玄变」（每场限 1 次）：立刻获得积分并可直接用于本局下注或比牌；规则与积分归零时的续命相同，'+
+      '需在限定局数内达到目标积分，否则移出本场并禁玩 30 分钟；发动后本场不能再续命。';
+    modal.classList.remove('hidden');
+    renderReviveOptions(true);
+  } else {
+    modal.classList.add('hidden');
+    reviveRenderedKey = '';
+  }
+}
+function renderReviveOptions(loan){
+  const opts = ((state && state.you && state.you.revive_options) || [])
+    .filter(o=> !loan || o.id !== 'leave');
+  const key = (loan ? 'loan:' : 'revive:') + JSON.stringify(opts);
   if(key === reviveRenderedKey) return;
   reviveRenderedKey = key;
   setHTML($('reviveOptions'), opts.map(o=>{
     const isLeave = o.id === 'leave';
     const cls = isLeave ? ' class="leave"' : '';
-    const title = isLeave ? esc(o.name) : `${esc(o.name)} · 领取 ${Number(o.grant).toLocaleString('zh-CN')} 分`;
+    const title = isLeave ? esc(o.name) : `${esc(o.name)} · ${loan?'获得':'领取'} ${Number(o.grant).toLocaleString('zh-CN')} 分`;
     const desc = isLeave ? '移出本场并禁玩 10 分钟' : `${o.hands} 局内达到 ${Number(o.target).toLocaleString('zh-CN')} 分，否则移出并禁玩 30 分钟`;
     return `<button type="button" data-choice="${esc(o.id)}"${cls}><span class="rvN">${title}</span><span class="rvD">${desc}</span></button>`;
   }).join(''));
 }
+$('reviveClose').onclick = ()=>{
+  loanOpen = false;
+  $('reviveModal').classList.add('hidden');
+  reviveRenderedKey = '';
+};
 $('reviveOptions').onclick = e=>{
   const b = e.target.closest('button[data-choice]'); if(!b) return;
   const choice = b.dataset.choice;
   if(choice==='leave' && !confirm('确定离开房间？将禁玩 10 分钟。')) return;
+  if(loanOpen && !confirm('确定发动「天火三玄变」？发动后本场不能再续命，获得积分可立刻用于本局下注/比牌，需在限定局数内达到目标积分，否则移出本场并禁玩 30 分钟。')) return;
   post('zjh_revive', {choice});
 };
-/* ---------- 道具赛道具：偷天换日 / 移花接木 ---------- */
+/* ---------- 道具赛道具：换牌 / 透视 ---------- */
 let itemTarget = null;
+let itemMode = 'swap';
 function canUseItemNow(){
   const r = state && state.room;
   if(!r || r.phase!=='playing' || !r.items_enabled) return false;
   const s = r.seats[r.you_seat];
   return !!(s && !s.empty && r.turn===r.you_seat && s.alive && !s.folded);
 }
-function openItemModal(){
+function openItemModal(mode){
+  itemMode = mode === 'peek' ? 'peek' : 'swap';
   if(!canUseItemNow()) return;
-  const it = (state.you && state.you.items) || {self:0, other:0};
-  if((it.other||0) <= 0){ toast('该道具本局已用完'); return; }
+  const it = (state.you && state.you.items) || {swap:0, peek:0};
+  if((itemMode === 'peek' ? it.peek : it.swap) <= 0){
+    toast(itemMode === 'peek' ? '透视本局已用完' : '换牌本局已用完');
+    return;
+  }
   itemTarget = null;
   renderItemModal();
   $('itemModal').classList.remove('hidden');
@@ -1308,17 +1379,25 @@ function openItemModal(){
 function renderItemModal(){
   const r = state && state.room; if(!r) return;
   const me = r.you_seat;
-  $('itemTitle').textContent = '道具 · 移花接木';
-  $('itemInfo').textContent = '选择一名未弃牌的对手，系统会从剩余牌池随机抽取 3 张牌替换其手牌（牌池已排除场上玩家手牌与已弃用牌）。不消耗本回合行动，对方不会收到任何提示。';
-  const targets = r.seats.filter(o=>o && !o.empty && o.alive && o.seat!==me);
+  const isPeek = itemMode === 'peek';
+  $('itemTitle').textContent = isPeek ? '道具 · 透视' : '道具 · 换牌';
+  $('itemInfo').textContent = isPeek
+    ? '选择一名未弃牌对手，查看他的三张手牌（仅自己可见，对方不会收到任何提示）。不消耗本回合行动；若对方手牌之后被换牌，透视会失效。'
+    : '选择换牌对象（自己或一名未弃牌对手）：系统从剩余牌池随机抽取 3 张牌替换其手牌（牌池已排除场上玩家手牌与已弃用牌）。换自己时 75% 概率换到更强的牌；换对手时纯随机。被换牌的一方会进入暗牌状态，需重新看牌才能看到新牌。不消耗本回合行动。';
+  const targets = r.seats.filter(o=>o && !o.empty && o.alive && !o.folded && (isPeek ? o.seat !== me : true));
   $('itemTargets').style.display = '';
-  setHTML($('itemTargets'), targets.map(o=>
-    `<button type="button" data-item-target="${o.seat}" class="${itemTarget===o.seat?'active':''}">${esc(o.name)}${itemTarget===o.seat?' ✓':''}</button>`).join('') ||
-    '<span class="modalTip">没有可更换手牌的对手</span>');
+  setHTML($('itemTargets'), targets.map(o=>{
+    const label = o.seat === me ? '自己（'+esc(o.name)+'）' : esc(o.name);
+    return `<button type="button" data-item-target="${o.seat}" class="${itemTarget===o.seat?'active':''}">${label}${itemTarget===o.seat?' ✓':''}</button>`;
+  }).join('') || '<span class="modalTip">没有可选的目标</span>');
   $('itemConfirm').disabled = itemTarget == null;
   $('itemHint').textContent = itemTarget == null
-    ? '请选择要更换手牌的对手'
-    : '换牌结果随机，仅自己可见；对方直到再次开牌/看牌才会发现牌被换了。';
+    ? (isPeek ? '请选择要透视的对手' : '请选择要更换手牌的对象')
+    : (isPeek
+        ? '将查看该对手的三张手牌，仅自己可见。'
+        : (itemTarget === me
+            ? '将随机更换自己的手牌（75% 概率换到更强的牌），换后自己进入暗牌状态，需重新看牌。'
+            : '换牌结果随机，仅自己可见；对方进入暗牌状态，直到再次开牌/看牌才会发现牌被换了。'));
 }
 $('itemTargets').onclick = e=>{
   const b = e.target.closest('button[data-item-target]'); if(!b) return;
@@ -1327,7 +1406,8 @@ $('itemTargets').onclick = e=>{
 };
 $('itemConfirm').onclick = ()=>{
   if(itemTarget == null) return;
-  post('zjh_item', {kind:'other', target:itemTarget}).then(()=>{
+  const kind = itemMode;
+  post('zjh_item', {kind, target:itemTarget}).then(()=>{
     $('itemModal').classList.add('hidden');
     itemTarget = null;
   });
@@ -1349,9 +1429,10 @@ function openRulesModal(){
     `<li><b>比牌 / 暗开</b>：看牌后可与已看牌玩家比牌；暗牌不能作为被动方（任何人不能开暗牌），只有在未弃牌玩家只剩两人时才可开暗牌。未看牌主动暗开需从第 3 轮开始（前两轮不能暗开）。比牌或暗开支付当前暗注 × 2，同样不能超过自己的剩余积分；暗开后胜者保持暗牌状态，输家出局；牌型完全相同时，发起比牌者判负。</li>`+
     `<li><b>弃牌</b>：放弃本局，已下注不退。</li>`+
     `<li><b>结算</b>：只剩 1 名未弃牌玩家时，该玩家赢走全部底池；轮数不设上限，可一直跟注、加注、比牌直到只剩一人。</li>`+
-    `<li><b>场次与积分</b>：进入炸金花可选择三种模式：高端局（初始 10000 分，底分 50 分）、路边一条（初始 1000 分，底分 10 分）、道具赛（初始 1000000 分，底分 100 分）。所有下注（跟注、加注、比牌）都不能超过自己当前已有的积分，自定义加注也没有其他固定上限。<br>积分首次归零时，真人玩家需选择：<b>① 离开房间</b>——移出本场并禁玩 10 分钟；<b>② 再拿一次积分</b>——可选轻量续命（领初始积分的 50%，10 局内达到初始积分的 100%）、标准续命（领 100%，10 局内达到 150%）、高额续命（领 200%，10 局内达到 300%），领得越多目标越高。未在 10 局内达标、挑战期间积分归零，或使用续命后积分再次归零，都会被移出本场并禁玩 30 分钟。每场仅有一次续命机会；电脑不会离场，积分归零会随机切换为另一种人机模式并补充该场初始积分。</li>`+
+    `<li><b>场次与积分</b>：进入炸金花可选择三种模式：高端局（初始 10000 分，底分 50 分）、路边一条（初始 1000 分，底分 10 分）、道具赛（初始 1000000 分，底分 100 分）。所有下注（跟注、加注、比牌）都不能超过自己当前已有的积分，自定义加注也没有其他固定上限。<br>积分首次归零时，真人玩家需选择：<b>① 离开房间</b>——移出本场并禁玩 10 分钟；<b>② 再拿一次积分</b>——可选轻量续命（领初始积分的 50%，10 局内达到初始积分的 100%）、标准续命（领 100%，10 局内达到 150%）、高额续命（领 200%，10 局内达到 300%），领得越多目标越高。未在 10 局内达标、挑战期间积分归零，或使用续命后积分再次归零，都会被移出本场并禁玩 30 分钟。每场仅有一次续命机会；电脑不会离场，积分归零会随机切换为另一种人机模式并补充该场初始积分。<b>天火三玄变</b>（仅道具赛真人玩家）：本场未使用过续命时，可随时点击「天火三玄变…」发动（每场限 1 次），积分直接累加到当前积分并立刻可用于本局下注/比牌（包括拿到好牌但积分不足时临时补充），规则与积分归零时的续命相同。</li>`+
     `<li><b>电脑人机模式</b>：电脑进入房间时随机分配三种模式之一，并在座位框用彩色标签显示——<b style="color:#7048e8">强随机</b>（操作随机性高、跟注阈值波动大、偶尔随机跟/加/比/弃）、<b style="color:#e8590c">弱随机·激进</b>（波动小但更爱加注、诈唬和比牌）、<b style="color:#1971c2">弱随机·保守</b>（波动小、弃牌和加注更谨慎）。</li>`+
-    `<li><b>道具赛专属道具</b>：仅道具赛模式提供，「<b>偷天换日</b>」（换自己的手牌）与「<b>移花接木</b>」（换对手的手牌）两种道具，跨局累计不会清零。道具只能在自己行动时使用，使用后不消耗本回合行动（仍需跟注/加注/比牌/弃牌）。<b>偷天换日</b>：随机从牌池（场上所有玩家都未持有的牌）中抽取 3 张替换自己的手牌，使用后视为已看牌。<b>移花接木</b>：选择一名未弃牌的对手，随机从同一牌池（已排除已弃用牌）抽取 3 张替换对方的手牌；对方回到未看牌状态，直到再次开牌/看牌才会发现被换牌。道具使用的特效与日志只有自己可见，别人看不到；同一目标被多个道具作用时，只生效最后一个道具。</li>`+
+    `<li><b>道具赛专属道具「换牌」</b>：跨局累计不会清零。只能在自己行动时使用，使用后不消耗本回合行动（仍需跟注/加注/比牌/弃牌）。效果：可选择自己或任一未弃牌对手，从牌池（场上所有玩家都未持有的牌，已排除已弃用牌）随机抽取 3 张替换其手牌；换自己时 75% 概率换到比当前更强的牌，换对手时纯随机。被换牌的一方（包括自己）会进入暗牌状态，需重新看牌才能看到新牌；对方的行动日志不会提示，直到再次开牌/看牌才会发现牌被换了。道具使用的特效与日志只有自己可见，别人看不到；同一目标被多个道具作用时，只生效最后一个道具。道具赛的电脑也会使用换牌（同样不会公开提示）。</li>`+
+    `<li><b>道具「透视」</b>（道具赛专属）：自己行动时可选择一名未弃牌对手，查看他的三张手牌与牌型，仅自己可见，对方不会收到提示；不消耗本回合行动。若对方手牌之后被换牌，透视结果会失效。电脑也会使用透视。</li>`+
     `<li><b>道具获取方式</b>：①入座初始每种各 1 个；②<b>天降道具</b>——每隔 2~4 局随机触发，全场共随机发放 1~2 个随机道具（获得者和道具种类均随机）；③<b>大赢家奖励</b>——单局净赢达到 50000 分奖励 1 个随机道具；④<b>连胜奖励</b>——每取得 3 连胜奖励 1 个随机道具。所有奖励全场公开播报。</li>`+
     `</ul>`;
   $('rulesModal').classList.remove('hidden');
@@ -1394,11 +1475,9 @@ function onAction(e){
   if(b.dataset.resLog){ openActionLog(); return; }
   const act = b.dataset.act;
   if(act==='look'){ post('zjh_look'); }
-  else if(act==='itemSelf'){
-    if(confirm('偷天换日：随机从牌池抽取 3 张牌替换自己的手牌（使用后视为已看牌，不消耗本回合行动），确定使用？'))
-      post('zjh_item', {kind:'self'});
-  }
-  else if(act==='itemOther'){ openItemModal(); }
+  else if(act==='item'){ openItemModal('swap'); }
+  else if(act==='peek'){ openItemModal('peek'); }
+  else if(act==='loan'){ openLoanModal(); }
   else if(act==='call'){ post('zjh_call'); }
   else if(act==='raiseOpen'){ openRaiseModal(); }
   else if(act==='raise'){ post('zjh_raise',{stake:+b.dataset.stake}); }

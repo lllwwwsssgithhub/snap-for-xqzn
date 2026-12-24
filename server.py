@@ -1543,7 +1543,7 @@ ZJH_MODES = {
 }
 ZJH_MODE_ORDER = ("high", "road", "item")
 # 道具赛道具获取规则
-ZJH_ITEM_KEYS = ("self", "other")
+ZJH_ITEM_KEYS = ("swap", "peek")  # 道具赛道具：换牌 / 透视
 ZJH_ITEM_INIT = 1                # 初始每种道具各 1 个
 ZJH_ITEM_DROP_EVERY = (2, 4)     # 天降道具：每隔 2-4 局随机触发一次
 ZJH_ITEM_DROP_TOTAL = (1, 2)     # 每次全场共随机发放 1-2 个（对象和道具都随机）
@@ -1705,9 +1705,11 @@ class ZRoom:
         self.log = []
         self.compare_event = None
         self.compare_seq = 0
-        self.items = [{"self": 0, "other": 0} for _ in range(ZJH_MAX_SEATS)]
+        self.items = [{"swap": 0, "peek": 0} for _ in range(ZJH_MAX_SEATS)]
         self.win_streak = [0] * ZJH_MAX_SEATS
         self.item_drop_in = None
+        # 激进人机对手超注可信度统计（跨局保留，按座位）
+        self.reads = [{} for _ in range(ZJH_MAX_SEATS)]
 
 
 def zjh_send(p, msg):
@@ -1719,9 +1721,10 @@ def zjh_send(p, msg):
 
 def zjh_reset_seat_data(room, i):
     if 0 <= i < len(room.seats):
-        room.items[i] = {"self": ZJH_ITEM_INIT, "other": ZJH_ITEM_INIT} if room.mode == "item" \
-            else {"self": 0, "other": 0}
+        room.items[i] = {"swap": ZJH_ITEM_INIT, "peek": ZJH_ITEM_INIT} if room.mode == "item" \
+            else {"swap": 0, "peek": 0}
         room.win_streak[i] = 0
+        room.reads[i] = {}
 
 
 def zjh_seat_of(room, cid):
@@ -1758,7 +1761,8 @@ def zjh_state_for(p):
                  "ban_remaining": max(0, int((ban_until - now_ts) * 1000)),
                  "ban_sec": zjh_ban_seconds(p.user) if ban_until > now_ts else 0,
                  "revive_pending": False, "revive_challenge": None, "revive_options": [],
-                 "items": {"self": 0, "other": 0}},
+                 "can_loan": False, "revive_used": False,
+                 "items": {"swap": 0, "peek": 0}},
          "lobby": {"rooms": [{"code": r.code, "name": r.name, "phase": r.phase, "round": r.round,
                               "mode": r.mode, "mode_name": r.mode_name, "initial_score": r.initial_score,
                               "base": r.base,
@@ -1773,12 +1777,27 @@ def zjh_state_for(p):
     g = room.game
     you_st = room.seats[p.seat] if 0 <= p.seat < len(room.seats) else None
     if you_st is not None:
+        can_loan = bool(
+            room.mode == "item" and not you_st.bot and not you_st.gone
+            and not you_st.revive_used and not you_st.revive_challenge
+            and not you_st.revive_pending)
         s["you"]["revive_pending"] = bool(you_st.revive_pending)
         s["you"]["revive_challenge"] = you_st.revive_challenge
-        s["you"]["revive_options"] = zjh_revive_options(room) if you_st.revive_pending else []
+        s["you"]["revive_used"] = bool(you_st.revive_used)
+        s["you"]["can_loan"] = can_loan
+        s["you"]["revive_options"] = zjh_revive_options(room) \
+            if (you_st.revive_pending or can_loan) else []
         s["you"]["items"] = g.items_left_for(p.seat) if g is not None else (
             dict(room.items[p.seat]) if room.mode == "item" and 0 <= p.seat < len(room.seats)
-            else {"self": 0, "other": 0})
+            else {"swap": 0, "peek": 0})
+        peeks = {}
+        if g is not None and 0 <= p.seat < len(room.seats):
+            pk = g.peeks.get(p.seat)
+            if pk and isinstance(pk.get("target"), int):
+                peeks[str(pk["target"])] = {
+                    "cards": list(pk.get("cards") or []), "text": pk.get("text", ""),
+                    "stale": bool(pk.get("stale"))}
+        s["you"]["peeks"] = peeks
     seats = []
     for i, st in enumerate(room.seats):
         if st is None:
@@ -1855,7 +1874,8 @@ def zjh_start(room):
                          players=len(room.seats), active=active, base=room.base,
                          scores=[st.score if st is not None else 0 for st in room.seats],
                          bot_modes=[st.bot_mode if st is not None and st.bot else None for st in room.seats],
-                         items=(room.mode == "item"), items_init=room.items)
+                         items=(room.mode == "item"), items_init=room.items,
+                         reads_init=room.reads)
     room.phase = "playing"
     room.start_at = 0.0
     room.log = [(None, "新一局开始，每人底注 %d 分（%d 人）" % (room.base, road))]
@@ -2048,7 +2068,7 @@ def zjh_dissolve_if_empty(room):
         room.log = []
         room.compare_event = None
         room.compare_seq = 0
-        room.items = [{"self": 0, "other": 0} for _ in range(ZJH_MAX_SEATS)]
+        room.items = [{"swap": 0, "peek": 0} for _ in range(ZJH_MAX_SEATS)]
         room.win_streak = [0] * ZJH_MAX_SEATS
         room.item_drop_in = None
     else:
@@ -2222,21 +2242,33 @@ def zjh_do_compare(room, seat, target):
 
 def zjh_do_item(room, seat, kind, target):
     g = room.game
+    if kind == "peek":
+        err = g.use_item_peek(seat, target)
+        if err:
+            return err
+        st = room.seats[seat]
+        st.last = dict(g.last)
+        t_seat = g.last.get("target", -1)
+        tst = room.seats[t_seat] if 0 <= t_seat < len(room.seats) else None
+        zjh_log(room, "你使用道具「透视」，查看了 %s 的手牌：%s（仅自己可见）" % (
+            tst.name if tst is not None else "对手", g.last.get("text", "")), to=seat)
+        return None
     if kind == "self":
-        err = g.use_item_self(seat)
+        tgt = seat
     else:
-        err = g.use_item_other(seat, target)
+        tgt = target
+    err = g.use_item(seat, tgt)
     if err:
         return err
     st = room.seats[seat]
     st.last = dict(g.last)
-    if kind == "self":
-        zjh_log(room, "你使用道具「%s」，随机更换了自己的手牌（仅自己可见）" % zjh.ITEM_NAMES["self"], to=seat)
+    t_seat = g.last.get("target", -1)
+    if t_seat == seat:
+        zjh_log(room, "你使用道具「换牌」，随机更换了自己的手牌并进入暗牌状态（仅自己可见）", to=seat)
     else:
-        t_seat = g.last.get("target", -1)
         tst = room.seats[t_seat] if 0 <= t_seat < len(room.seats) else None
-        zjh_log(room, "你使用道具「%s」，随机更换了 %s 的手牌（仅自己可见）" % (
-            zjh.ITEM_NAMES["other"], tst.name if tst is not None else "对手"), to=seat)
+        zjh_log(room, "你使用道具「换牌」，随机更换了 %s 的手牌（仅自己可见）" % (
+            tst.name if tst is not None else "对手"), to=seat)
     return None
 
 
@@ -2263,6 +2295,13 @@ def zjh_auto(room):
     st = room.seats[seat] if 0 <= seat < len(room.seats) else None
     if st is None:
         return
+    if st.bot and g.items_enabled:
+        pick = g.bot_item(seat)
+        if pick is not None:
+            zjh_do_item(room, seat, pick[0], pick[1])
+            if pick[0] == "swap" and pick[1] == seat:
+                # 电脑换完自己的牌后立刻看牌，本回合继续按新牌决策
+                g.look(seat)
     was_seen = g.seen[seat]
     act, arg = g.bot_move(seat)
     if not was_seen and g.seen[seat]:
@@ -2357,10 +2396,18 @@ def zjh_act_revive(p, d=None):
     if room is None:
         return "你不在房间里"
     st = room.seats[p.seat] if 0 <= p.seat < len(room.seats) else None
-    if st is None or st.bot or not st.revive_pending:
+    if st is None or st.bot:
+        return "当前不需要选择"
+    pending = bool(st.revive_pending)
+    can_loan = bool(
+        room.mode == "item" and not pending and not st.gone
+        and not st.revive_used and not st.revive_challenge)
+    if not pending and not can_loan:
         return "当前不需要选择"
     choice = str((d or {}).get("choice", "")).strip()
     if choice == "leave":
+        if not pending:
+            return "天火三玄变不能选择离开房间"
         st.revive_pending = False
         st.again = False
         zjh_drop_human(room, p.seat, st, ZJH_BAN_SEC,
@@ -2377,7 +2424,14 @@ def zjh_act_revive(p, d=None):
     init = room.initial_score
     grant = int(init * opt["grant_ratio"])
     target = int(init * opt["target_ratio"])
-    st.score = grant
+    if pending:
+        st.score = grant
+    else:
+        # 天火三玄变：直接在当前积分上增加，并让进行中的本局立刻可用
+        st.score += grant
+        g = room.game
+        if g is not None and isinstance(g.scores, list) and p.seat < len(g.scores):
+            g.scores[p.seat] += grant
     st.revive_used = True
     st.revive_pending = False
     st.again = False
@@ -2385,8 +2439,12 @@ def zjh_act_revive(p, d=None):
         "option": choice, "name": opt["name"], "grant": grant, "target": target,
         "hands": ZJH_REVIVE_HANDS, "hands_left": ZJH_REVIVE_HANDS,
     }
-    zjh_log(room, "%s 选择「%s」：领取 %d 分，限 %d 局内达到 %d 分，否则移出本场并禁玩 30 分钟" % (
-        st.name, opt["name"], grant, ZJH_REVIVE_HANDS, target))
+    if pending:
+        zjh_log(room, "%s 选择「%s」：领取 %d 分，限 %d 局内达到 %d 分，否则移出本场并禁玩 30 分钟" % (
+            st.name, opt["name"], grant, ZJH_REVIVE_HANDS, target))
+    else:
+        zjh_log(room, "%s 发动天火三玄变「%s」：获得 %d 分，限 %d 局内达到 %d 分，否则移出本场并禁玩 30 分钟" % (
+            st.name, opt["name"], grant, ZJH_REVIVE_HANDS, target))
     zjh_ready(room)
     return None
 
@@ -2492,8 +2550,8 @@ def zjh_act_item(p, d):
         return err
     if room.mode != "item":
         return "只有道具赛模式可以使用道具"
-    kind = str(d.get("kind", "")).strip()
-    if kind not in ("self", "other"):
+    kind = str(d.get("kind", "swap")).strip() or "swap"
+    if kind not in ("swap", "peek", "self", "other"):
         return "道具类型无效"
     return zjh_do_item(room, p.seat, kind, d.get("target"))
 
