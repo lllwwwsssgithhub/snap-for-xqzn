@@ -527,6 +527,14 @@ class Game:
         self.highest = 0
         self.highest_seat = -1
         self.bid_log = []
+        self.bid_stage = "call"     # call 叫地主 / rob 抢地主
+        self.call_seat = -1         # 第一个叫地主的人
+        self.holder = -1            # 当前地主候选
+        self.robs = 0               # 抢地主次数（每次 ×2）
+        self.rob_mult = 1
+        self.rob_queue = []         # 抢地主阶段待表态队列
+        self.rebid_done = False     # 首叫人是否已经用过抢回机会
+        self.pass_seats = set()     # 已经说过不叫、失去抢地主机会的人
         self.landlord = None
         self.base = 0
         self.bombs = 0
@@ -536,37 +544,74 @@ class Game:
         self.cards_played = [0, 0, 0]   # 每人已出的张数
         self.history = []               # 出牌历史：[{"seat": s, "cards": [...]}] 或 [{"seat": s, "pass": True}]
         self.result = None
+        self.ming_mult = 1              # 明牌倍数（全场最大），结算时参与倍率
         self.deals += 1
 
-    def bid(self, seat, score):
+    def bid(self, seat, action):
+        """叫地主 / 抢地主：action 为 call/pass/rob/norob（兼容旧版 0-3 分）。"""
         if self.phase != "bidding":
-            return "现在不是叫分阶段"
+            return "现在不是叫地主阶段"
         if seat != self.turn:
-            return "还没轮到你叫分"
-        if score not in (0, 1, 2, 3):
-            return "叫分只能是 0（不叫）或 1/2/3"
-        if score and score <= self.highest:
-            return "叫分必须高于当前最高分"
-        self.bid_log.append({"seat": seat, "score": score})
-        self.bids_done += 1
-        if score > self.highest:
-            self.highest = score
-            self.highest_seat = seat
-        if score == 3:
-            self._set_landlord(seat, 3)
-            return None
-        if self.bids_done >= 3:
-            if self.highest_seat < 0:
-                self.redeals += 1
-                if self.redeals > MAX_REDEALS:   # 一直没人叫：强制让首家当地主，底分 1
-                    self._set_landlord(self.first_bidder, 1)
-                    return None
-                self.deal()                      # 三人都不叫：重新发牌
+            return "还没轮到你"
+        if isinstance(action, int):
+            action = "call" if action > 0 else "pass"
+        if self.bid_stage == "call":
+            if action not in ("call", "pass"):
+                return "现在请选择叫地主或不叫"
+            self.bid_log.append({"seat": seat, "act": action})
+            if action == "call":
+                self.call_seat = seat
+                self._start_rob(seat)
                 return None
-            self._set_landlord(self.highest_seat, self.highest)
+            self.pass_seats.add(seat)
+            if len(self.bid_log) >= 3:      # 三家都不叫：重新发牌
+                self.redeals += 1
+                if self.redeals > MAX_REDEALS:
+                    self.robs = 0
+                    self.rob_mult = 1
+                    self._set_landlord(self.first_bidder, 3)
+                    return None
+                self.deal()
+                return None
+            self.turn = (seat + 1) % 3
             return None
-        self.turn = (seat + 1) % 3
+        # 抢地主阶段
+        if action not in ("rob", "norob"):
+            return "现在请选择抢地主或不抢"
+        self.bid_log.append({"seat": seat, "act": action})
+        if action == "rob":
+            self.robs += 1
+            self.holder = seat
+        self._next_rob()
         return None
+
+    def _start_rob(self, seat):
+        self.bid_stage = "rob"
+        self.holder = seat
+        self.robs = 0
+        self.rebid_done = False
+        self.rob_queue = []
+        for k in (1, 2):
+            s = (seat + k) % 3
+            if s != seat and s not in self.pass_seats:
+                self.rob_queue.append(s)
+        self._next_rob()
+
+    def _next_rob(self):
+        if self.rob_queue:
+            self.turn = self.rob_queue.pop(0)
+            return
+        # 有人抢过，且首叫人还没抢回来：给一次抢回机会
+        if self.robs > 0 and not self.rebid_done and self.call_seat >= 0 \
+                and self.holder != self.call_seat:
+            self.rebid_done = True
+            self.turn = self.call_seat
+            return
+        self._finish_bid()
+
+    def _finish_bid(self):
+        self.rob_mult = 2 ** self.robs
+        self._set_landlord(self.holder, 3)
 
     def _set_landlord(self, seat, base):
         self.landlord = seat
@@ -691,22 +736,25 @@ class Game:
         return None
 
     def auto_move(self, seat):
-        """托管/超时用的动作：叫分阶段不叫，出牌阶段按 evaluate 选最优的一手。"""
+        """托管/超时用的动作：叫地主/抢地主阶段都放弃，出牌阶段按 evaluate 选最优的一手。"""
         if self.phase == "bidding":
-            return ("bid", 0)
+            return ("bid", "pass" if self.bid_stage == "call" else "norob")
         mv = self.choose_move(seat)
         if mv is not None:
             return ("play", mv)
         return ("pass", None)
 
     def bot_bid(self, seat):
-        """电脑叫分：按 bid_want 的手牌强度估分叫分，且必须高于当前最高分。"""
-        return bid_want(self.hands[seat], self.highest)
+        """电脑叫地主：手牌够强就叫。"""
+        return bid_score(self.hands[seat]) >= 4
 
     def bot_move(self, seat):
-        """电脑玩家的动作：按手牌强度叫分，出牌按 evaluate 选最优的一手。"""
+        """电脑玩家的动作：叫地主/抢地主按手牌强度，出牌按 evaluate 选最优的一手。"""
         if self.phase == "bidding":
-            return ("bid", self.bot_bid(seat))
+            strong = bid_score(self.hands[seat])
+            if self.bid_stage == "call":
+                return ("bid", "call" if strong >= 4 else "pass")
+            return ("bid", "rob" if strong >= 5 else "norob")
         return self.auto_move(seat)
 
     # ---- 结算
@@ -716,8 +764,10 @@ class Game:
         landlord_wins = winner == landlord
         spring = landlord_wins and all(self.cards_played[s] == 0 for s in farmers)
         antispring = (not landlord_wins) and self.plays[landlord] == 1
-        # 倍率 M：叫分即底分（B），炸弹/王炸每个 ×2，春天/反春天 ×2，全部相乘（无上限）
-        mult = (2 ** self.bombs) * (2 if (spring or antispring) else 1)
+        # 倍率 M：底分（B），炸弹/王炸每个 ×2，春天/反春天 ×2，明牌倍数，抢地主次数 ×2，全部相乘（无上限）
+        ming = max(1, int(getattr(self, "ming_mult", 1) or 1))
+        rob = max(1, int(getattr(self, "rob_mult", 1) or 1))
+        mult = (2 ** self.bombs) * (2 if (spring or antispring) else 1) * ming * rob
         unit = self.base * mult          # 一份积分 S = B × M
         deltas = [0, 0, 0]
         if landlord_wins:
@@ -732,7 +782,7 @@ class Game:
             "winner": "landlord" if landlord_wins else "farmer",
             "winner_seat": winner, "landlord": landlord, "base": self.base,
             "bombs": self.bombs, "bomb_mult": 2 ** self.bombs,
-            "mult": mult,
+            "mult": mult, "ming_mult": ming, "rob_mult": rob, "robs": self.robs,
             "spring": "spring" if spring else ("antispring" if antispring else ""),
             "unit": unit, "deltas": deltas,
         }

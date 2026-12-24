@@ -779,9 +779,9 @@ def ticker():
 # ---------------------------------------------------------------- 斗地主
 DDZ_BID_SEC = max(1.0, float(os.environ.get("DDZ_BID_SEC", "15")))      # 叫分超时
 DDZ_PLAY_SEC = max(1.0, float(os.environ.get("DDZ_PLAY_SEC", "30")))    # 出牌超时
-DDZ_START_SEC = max(0.2, float(os.environ.get("DDZ_START_SEC", "2")))   # 满座后多久发牌
+DDZ_START_SEC = max(0.2, float(os.environ.get("DDZ_START_SEC", "1")))   # 满座后多久发牌
 DDZ_BOT_SEC = max(0.1, float(os.environ.get("DDZ_BOT_SEC", "1")))       # 电脑托管的出手间隔
-DDZ_HOLD_SEC = max(0.0, float(os.environ.get("DDZ_HOLD_SEC", "10.0")))  # 开局发牌+手收回后3秒整理牌序期间禁止任何人出牌
+DDZ_HOLD_SEC = max(0.0, float(os.environ.get("DDZ_HOLD_SEC", "5.9")))  # 进入出牌阶段后：收牌+发牌+1秒整理牌序期间禁止任何人出牌
 DDZ_OFFLINE_SEC = max(1.0, float(os.environ.get("DDZ_OFFLINE_SEC", "20")))  # 等待/结算阶段离线座位保留时长
 
 ddz_players = {}         # cid -> DPlayer
@@ -812,6 +812,8 @@ class DSeat:
         self.again = False      # 结算后点了「再来一局」
         self.bids = []          # 本局叫分记录
         self.last = None        # 本轮最后动作
+        self.ming = 0           # 本局明牌倍数（0 = 未明牌）
+        self.ming_stage = ""    # 明牌时机描述
 
 
 class DRoom:
@@ -825,6 +827,8 @@ class DRoom:
         self.phase_dur = 0.0
         self.start_at = 0.0     # 满座后自动发牌的时间点
         self.play_at = 0.0      # 发牌/整理牌序结束、允许出牌的时间点
+        self.bid_start = 0.0    # 进入叫分（开始发牌动画）的时间点，用于判定明牌阶段
+        self.ming_mult = 0      # 本局明牌倍数（取全场最大）
         self.round = 0
         self.bot_seq = 0
         self.ai_token = 0       # 每次设置倒计时自增，用来丢弃过期的 AI 结果
@@ -880,6 +884,9 @@ def ddz_state_for(p):
                       "online": bool(pl is not None and pl.online), "auto": st.auto, "bot": st.bot,
                       "gone": st.gone, "manual_auto": st.manual_auto, "ai": bool(st.bot and ai_on),
                       "again": st.again, "bids": list(st.bids), "last": st.last,
+                      "ming": st.ming, "ming_stage": st.ming_stage,
+                      "shown": (list(g.hands[i]) if (g is not None and st.ming
+                                                    and room.phase in ("bidding", "playing")) else None),
                       "landlord": bool(g is not None and g.landlord == i),
                       "count": len(g.hands[i]) if g is not None else 0})
     s["room"] = {
@@ -892,7 +899,14 @@ def ddz_state_for(p):
         "phase_dur": room.phase_dur,
         "base": g.base if g is not None else 0,
         "highest": g.highest if g is not None else 0,
+        "bid_stage": getattr(g, "bid_stage", "") if g is not None else "",
+        "call_seat": getattr(g, "call_seat", -1) if g is not None else -1,
+        "robs": getattr(g, "robs", 0) if g is not None else 0,
+        "rob_mult": 2 ** getattr(g, "robs", 0) if g is not None else 1,
         "bombs": g.bombs if g is not None else 0,
+        "ming_mult": room.ming_mult,
+        "bid_start": int(room.bid_start * 1000) if room.bid_start else 0,
+        "play_at": int(room.play_at * 1000) if room.play_at else 0,
         "last": ({"seat": g.last["seat"], "cards": list(g.last["cards"]),
                   "kind": g.last["hand"]["type"]} if g is not None and g.last else None),
         "result": g.result if g is not None else None,
@@ -994,7 +1008,12 @@ def ddz_ai_worker(room, token, seat, kind, snap, options, cfg):
         if idx is not None and 0 <= idx < len(options):
             opt = options[idx]
             if kind == "bid" and g.phase == "bidding" and "score" in opt:
-                action_err = ddz_do_bid(room, seat, opt["score"])
+                raw = opt.get("score") or 0
+                if g.bid_stage == "call":
+                    bid_act = "call" if raw > 0 else "pass"
+                else:
+                    bid_act = "rob" if raw >= 2 else "norob"
+                action_err = ddz_do_bid(room, seat, bid_act)
             elif kind == "play" and g.phase == "playing":
                 if opt.get("pass"):
                     action_err = ddz_do_pass(room, seat)
@@ -1036,12 +1055,16 @@ def ddz_start(room):
     room.game = ddz.Game(random.Random())
     room.phase = "bidding"
     room.start_at = 0.0
-    room.play_at = time.time() + DDZ_HOLD_SEC
+    room.play_at = 0.0      # 进入出牌阶段时才设置，与前端发牌动画对齐
+    room.bid_start = time.time()
+    room.ming_mult = 0
     for st in room.seats:
         if st is not None:
             st.bids = []
             st.last = None
             st.again = False
+            st.ming = 0
+            st.ming_stage = ""
     ddz_sync_auto(room)
     ddz_arm(room)
 
@@ -1173,24 +1196,29 @@ def ddz_join(p, code):
     return None
 
 
-def ddz_do_bid(room, seat, score):
+def ddz_do_bid(room, seat, action):
     g = room.game
     deals = g.deals
-    err = g.bid(seat, score)
+    err = g.bid(seat, action)
     if err:
         return err
+    g.ming_mult = max(1, int(getattr(g, "ming_mult", 1) or 1), room.ming_mult)
     st = room.seats[seat]
-    if g.deals != deals:            # 三人都不叫，重新发牌
+    act = action if isinstance(action, str) else ("call" if action > 0 else "pass")
+    if act not in ("call", "pass", "rob", "norob"):
+        act = "call" if act not in ("pass", "norob") else "pass"
+    if g.deals != deals:            # 三家都不叫，重新发牌
         for s in room.seats:
             if s is not None:
                 s.bids = []
                 s.last = None
     else:
-        st.bids.append(score)
-        st.last = {"type": "bid", "score": score}
+        st.bids.append(act)
+        st.last = {"type": "bid", "act": act}
     if g.phase == "playing":
         room.phase = "playing"
-        for s in room.seats:       # 叫分结束，桌面清空
+        room.play_at = time.time() + DDZ_HOLD_SEC   # 从现在起等收牌+发牌+整理牌序结束
+        for s in room.seats:       # 叫地主结束，桌面清空
             if s is not None:
                 s.last = None
     ddz_arm(room)
@@ -1226,6 +1254,51 @@ def ddz_do_pass(room, seat):
             if s is not None:
                 s.last = None
     ddz_arm(room)
+    return None
+
+
+def ddz_do_ming(room, seat):
+    """明牌：按选择的时机给不同倍数，明牌者叫分优先，手牌对全场公开。"""
+    g = room.game
+    st = room.seats[seat] if 0 <= seat < 3 else None
+    if g is None or st is None or room.phase not in ("bidding", "playing"):
+        return "现在不能明牌"
+    if st.ming:
+        return "你已经明牌了"
+    now = time.time()
+    if g.phase == "bidding":
+        t = now - room.bid_start
+        if t < 0.9:
+            mult, label = 5, "发牌前"
+        elif t < 3.0:
+            mult, label = 4, "发牌中"
+        elif t < 6.2:
+            mult, label = 3, "发牌中"
+        else:
+            return "已过明牌时机"
+    elif g.phase == "playing":
+        # 收完底牌：发牌动画结束、且还没有人出过牌
+        if now - room.bid_start < 6.0:
+            return "底牌还未收完，稍后再明牌"
+        if any(g.cards_played) or any(g.plays):
+            return "已经有人出牌，不能再明牌"
+        mult, label = 2, "收完底牌"
+    else:
+        return "现在不能明牌"
+    st.ming = mult
+    st.ming_stage = label
+    room.ming_mult = max(room.ming_mult, mult)
+    g.ming_mult = max(1, int(getattr(g, "ming_mult", 1) or 1), room.ming_mult)
+    # 叫分优先权：还没人叫分时，明牌者先叫
+    if g.phase == "bidding" and not g.bid_log:
+        g.turn = seat
+        g.first_bidder = seat
+        room.deadline = 0.0
+        room.phase_dur = 0.0
+        ddz_arm(room)
+    m = {"type": "chat", "kind": "sys", "text": "%s 明牌（%s ×%d）" % (st.name, label, mult),
+         "ts": int(time.time() * 1000)}
+    ddz_bcast_chat(room, m)
     return None
 
 
@@ -1363,14 +1436,16 @@ def ddz_act_remove_bot(p, d):
 def ddz_act_bid(p, d):
     room = p.room
     if room is None or room.game is None or room.phase != "bidding":
-        return "现在不是叫分阶段"
+        return "现在不是叫地主阶段"
     if room.game.turn != p.seat:
-        return "还没轮到你叫分"
-    try:
-        score = int(d.get("score", -1))
-    except (TypeError, ValueError):
-        return "叫分无效"
-    return ddz_do_bid(room, p.seat, score)
+        return "还没轮到你"
+    act = d.get("act")
+    if act not in ("call", "pass", "rob", "norob"):
+        try:                                  # 兼容旧版按分数叫分
+            act = "call" if int(d.get("score", 0)) > 0 else "pass"
+        except (TypeError, ValueError):
+            return "叫地主操作无效"
+    return ddz_do_bid(room, p.seat, act)
 
 
 def ddz_act_play(p, d):
@@ -1392,6 +1467,13 @@ def ddz_act_pass(p, d=None):
     if room.game.turn != p.seat:
         return "还没轮到你出牌"
     return ddz_do_pass(room, p.seat)
+
+
+def ddz_act_ming(p, d=None):
+    room = p.room
+    if room is None or room.game is None:
+        return "当前不在对局中"
+    return ddz_do_ming(room, p.seat)
 
 
 def ddz_bcast_chat(room, m):
@@ -1450,6 +1532,7 @@ DDZ_ACTIONS = {
     "ddz_bid": ddz_act_bid,
     "ddz_play": ddz_act_play,
     "ddz_pass": ddz_act_pass,
+    "ddz_ming": ddz_act_ming,
     "ddz_chat": ddz_act_chat,
     "ddz_sticker": ddz_act_sticker,
 }
