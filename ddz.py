@@ -716,7 +716,9 @@ class Game:
         landlord_wins = winner == landlord
         spring = landlord_wins and all(self.cards_played[s] == 0 for s in farmers)
         antispring = (not landlord_wins) and self.plays[landlord] == 1
-        unit = self.base * (2 ** self.bombs) * (2 if (spring or antispring) else 1)
+        # 倍率 M：叫分即底分（B），炸弹/王炸每个 ×2，春天/反春天 ×2，全部相乘（无上限）
+        mult = (2 ** self.bombs) * (2 if (spring or antispring) else 1)
+        unit = self.base * mult          # 一份积分 S = B × M
         deltas = [0, 0, 0]
         if landlord_wins:
             deltas[landlord] = 2 * unit
@@ -729,7 +731,8 @@ class Game:
         self.result = {
             "winner": "landlord" if landlord_wins else "farmer",
             "winner_seat": winner, "landlord": landlord, "base": self.base,
-            "bombs": self.bombs,
+            "bombs": self.bombs, "bomb_mult": 2 ** self.bombs,
+            "mult": mult,
             "spring": "spring" if spring else ("antispring" if antispring else ""),
             "unit": unit, "deltas": deltas,
         }
