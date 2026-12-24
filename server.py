@@ -1520,6 +1520,113 @@ ZJH_START_SEC = max(0.2, float(os.environ.get("ZJH_START_SEC", "2")))
 ZJH_BOT_SEC = max(0.1, float(os.environ.get("ZJH_BOT_SEC", "0.9")))
 ZJH_OFFLINE_SEC = max(1.0, float(os.environ.get("ZJH_OFFLINE_SEC", "20")))
 ZJH_MAX_SEATS = 10
+ZJH_BAN_SEC = 10 * 60
+ZJH_MODES = {
+    "high": {"name": "高端局", "initial": 10000, "base": 50},
+    "road": {"name": "路边一条", "initial": 1000, "base": 10},
+    "item": {"name": "道具赛", "initial": 1000000, "base": 100},
+}
+ZJH_MODE_ORDER = ("high", "road", "item")
+ZJH_REVIVE_HANDS = 10
+ZJH_REVIVE_OPTIONS = (
+    {"id": "small", "name": "轻量续命", "grant_ratio": 0.5, "target_ratio": 1.0},
+    {"id": "standard", "name": "标准续命", "grant_ratio": 1.0, "target_ratio": 1.5},
+    {"id": "big", "name": "高额续命", "grant_ratio": 2.0, "target_ratio": 3.0},
+)
+ZJH_BANS_FILE = os.path.join(HERE, "zjh_bans.json")
+zjh_bans = {}
+
+
+def zjh_load_bans():
+    try:
+        with open(ZJH_BANS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        now = time.time()
+        if isinstance(data, dict):
+            for k, v in data.items():
+                try:
+                    if isinstance(v, dict):
+                        until = float(v.get("until") or 0)
+                        sec = int(v.get("sec") or ZJH_BAN_SEC)
+                    else:
+                        until = float(v)
+                        sec = ZJH_BAN_SEC
+                except (TypeError, ValueError):
+                    continue
+                if until > now:
+                    zjh_bans[str(k)] = {"until": until, "sec": sec}
+    except (OSError, ValueError):
+        pass
+
+
+def zjh_save_bans():
+    try:
+        now = time.time()
+        data = {}
+        for k, v in zjh_bans.items():
+            if isinstance(v, dict):
+                if float(v.get("until") or 0) > now:
+                    data[k] = {"until": float(v["until"]), "sec": int(v.get("sec") or ZJH_BAN_SEC)}
+            elif float(v) > now:
+                data[k] = {"until": float(v), "sec": ZJH_BAN_SEC}
+        tmp = ZJH_BANS_FILE + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, ZJH_BANS_FILE)
+    except OSError:
+        pass
+
+
+def zjh_ban_until(user):
+    user = str(user or "").strip()
+    if not user:
+        return 0.0
+    rec = zjh_bans.get(user, 0.0)
+    until = float(rec.get("until") or 0) if isinstance(rec, dict) else float(rec or 0)
+    if until <= time.time():
+        if user in zjh_bans:
+            zjh_bans.pop(user, None)
+            zjh_save_bans()
+        return 0.0
+    return until
+
+
+def zjh_ban_seconds(user):
+    user = str(user or "").strip()
+    rec = zjh_bans.get(user)
+    if isinstance(rec, dict):
+        return int(rec.get("sec") or ZJH_BAN_SEC)
+    return ZJH_BAN_SEC
+
+
+def zjh_ban_user(user, seconds=None):
+    user = str(user or "").strip()
+    if not user:
+        return
+    sec = max(1, int(seconds or ZJH_BAN_SEC))
+    zjh_bans[user] = {"until": time.time() + sec, "sec": sec}
+    zjh_save_bans()
+
+
+def zjh_revive_options(room):
+    init = room.initial_score
+    return [
+        {"id": "leave", "name": "离开房间", "desc": "移出本场并禁玩 10 分钟",
+         "grant": 0, "target": 0, "hands": 0},
+        *[
+            {"id": o["id"], "name": o["name"],
+             "desc": "领取 %d 分，%d 局内达到 %d 分，否则禁玩 30 分钟" % (
+                 int(init * o["grant_ratio"]), ZJH_REVIVE_HANDS, int(init * o["target_ratio"])),
+             "grant": int(init * o["grant_ratio"]),
+             "target": int(init * o["target_ratio"]),
+             "hands": ZJH_REVIVE_HANDS}
+            for o in ZJH_REVIVE_OPTIONS
+        ],
+    ]
+
+
+zjh_load_bans()
 
 zjh_players = {}
 zjh_rooms = {}
@@ -1528,6 +1635,7 @@ zjh_rooms = {}
 class ZPlayer:
     def __init__(self, cid):
         self.cid = cid
+        self.user = ""
         self.name = "玩家" + cid[:4].upper()
         self.room = None
         self.seat = -1
@@ -1538,22 +1646,31 @@ class ZPlayer:
 
 
 class ZSeat:
-    def __init__(self, cid, name):
+    def __init__(self, cid, name, score=0, user=""):
         self.cid = cid
+        self.user = user
         self.name = name
-        self.score = 0
+        self.score = score
         self.auto = False
         self.manual_auto = False
         self.gone = False
         self.bot = False
+        self.bot_mode = ""
         self.again = False
+        self.revive_used = False
+        self.revive_pending = False
+        self.revive_challenge = None
         self.last = None
 
 
 class ZRoom:
-    def __init__(self, code, name):
+    def __init__(self, code, name, mode="high"):
         self.code = code
         self.name = name
+        self.mode = mode if mode in ZJH_MODES else "high"
+        self.mode_name = ZJH_MODES[self.mode]["name"]
+        self.initial_score = ZJH_MODES[self.mode]["initial"]
+        self.base = ZJH_MODES[self.mode]["base"]
         self.seats = [None] * ZJH_MAX_SEATS
         self.game = None
         self.phase = "waiting"
@@ -1564,6 +1681,8 @@ class ZRoom:
         self.bot_seq = 0
         self.chat_log = []
         self.log = []
+        self.compare_event = None
+        self.compare_seq = 0
 
 
 def zjh_send(p, msg):
@@ -1594,10 +1713,21 @@ def zjh_log(room, text):
 
 
 def zjh_state_for(p):
-    now = int(time.time() * 1000)
+    now_ts = time.time()
+    now = int(now_ts * 1000)
+    ban_until = zjh_ban_until(p.user)
     s = {"type": "zjh_state", "now": now,
-         "you": {"cid": p.cid, "name": p.name},
+         "modes": [{"id": k, "name": ZJH_MODES[k]["name"], "initial": ZJH_MODES[k]["initial"],
+                    "base": ZJH_MODES[k]["base"]}
+                   for k in ZJH_MODE_ORDER],
+         "you": {"cid": p.cid, "name": p.name,
+                 "ban_until": int(ban_until * 1000),
+                 "ban_remaining": max(0, int((ban_until - now_ts) * 1000)),
+                 "ban_sec": zjh_ban_seconds(p.user) if ban_until > now_ts else 0,
+                 "revive_pending": False, "revive_challenge": None, "revive_options": []},
          "lobby": {"rooms": [{"code": r.code, "name": r.name, "phase": r.phase, "round": r.round,
+                              "mode": r.mode, "mode_name": r.mode_name, "initial_score": r.initial_score,
+                              "base": r.base,
                               "count": sum(1 for x in r.seats if x is not None),
                               "max": len(r.seats),
                               "names": _room_seat_names(r, zjh_players)}
@@ -1607,6 +1737,11 @@ def zjh_state_for(p):
         s["room"] = None
         return s
     g = room.game
+    you_st = room.seats[p.seat] if 0 <= p.seat < len(room.seats) else None
+    if you_st is not None:
+        s["you"]["revive_pending"] = bool(you_st.revive_pending)
+        s["you"]["revive_challenge"] = you_st.revive_challenge
+        s["you"]["revive_options"] = zjh_revive_options(room) if you_st.revive_pending else []
     seats = []
     for i, st in enumerate(room.seats):
         if st is None:
@@ -1614,8 +1749,13 @@ def zjh_state_for(p):
             continue
         pl = zjh_players.get(st.cid)
         seats.append({"seat": i, "empty": False, "cid": st.cid, "name": st.name, "score": st.score,
+                      "chips_left": g.available(i) if g is not None else st.score,
                       "online": bool(pl is not None and pl.online), "auto": st.auto, "bot": st.bot,
+                      "bot_mode": st.bot_mode,
+                      "bot_mode_name": zjh.BOT_MODES.get(st.bot_mode, {}).get("name", ""),
                       "gone": st.gone, "manual_auto": st.manual_auto, "again": st.again,
+                      "revive_pending": st.revive_pending,
+                      "revive_challenge": st.revive_challenge,
                       "seen": bool(g is not None and g.seen[i]),
                       "alive": bool(g is not None and g.alive[i]),
                       "folded": bool(g is not None and g.folded[i]),
@@ -1624,20 +1764,23 @@ def zjh_state_for(p):
     seen = bool(g is not None and 0 <= p.seat < len(room.seats) and g.seen[p.seat])
     s["room"] = {
         "code": room.code, "name": room.name, "phase": room.phase, "round": room.round,
+        "mode": room.mode, "mode_name": room.mode_name, "initial_score": room.initial_score,
+        "base": g.base if g is not None else room.base,
         "seats": seats, "you_seat": p.seat, "hand": hand, "seen": seen,
         "max_players": len(room.seats),
         "occupied": sum(1 for x in room.seats if x is not None),
         "hand_text": zjh.classify(hand)["text"] if hand and (seen or room.phase == "over") else "",
         "turn": g.turn if g is not None else -1,
         "round_no": g.round_no() if g is not None else 0,
-        "stake": g.stake if g is not None else 0,
-        "raise_max": zjh.RAISE_MAX,
-        "raise_levels": list(zjh.RAISE_LEVELS),
+        "stake": g.stake if g is not None else room.base,
+        "raise_max": g.max_raise_for(p.seat) if g is not None and 0 <= p.seat < len(room.seats) else 0,
+        "raise_levels": list(g.raise_levels) if g is not None else [v * room.base for v in zjh.RAISE_LEVELS],
         "pot": g.pot if g is not None else 0,
         "deadline": int(room.deadline * 1000) if room.deadline else 0,
         "phase_dur": room.phase_dur,
         "result": g.result if g is not None else None,
         "log": list(room.log)[-200:],
+        "compare_event": room.compare_event,
         "start_in": max(0, int((room.start_at - time.time()) * 1000)) if room.start_at else 0,
     }
     return s
@@ -1668,17 +1811,82 @@ def zjh_start(room):
         room.start_at = 0.0
         return
     room.round += 1
+    road = max(1, sum(1 for x in room.seats if x is not None))
     room.game = zjh.Game(random.Random(), first=random.choice(seats),
-                         players=len(room.seats), active=active)
+                         players=len(room.seats), active=active, base=room.base,
+                         scores=[st.score if st is not None else 0 for st in room.seats],
+                         bot_modes=[st.bot_mode if st is not None and st.bot else None for st in room.seats])
     room.phase = "playing"
     room.start_at = 0.0
-    room.log = ["新一局开始，每人底注 1 分"]
+    room.log = ["新一局开始，每人底注 %d 分（%d 人）" % (room.base, road)]
+    room.compare_event = None
     for st in room.seats:
         if st is not None:
             st.last = None
             st.again = False
     zjh_sync_auto(room)
     zjh_arm(room)
+
+
+def zjh_drop_human(room, i, st, seconds, log_text=""):
+    zjh_ban_user(st.user or st.name, seconds)
+    if log_text:
+        zjh_log(room, log_text)
+    room.seats[i] = None
+    pl = zjh_players.get(st.cid)
+    if pl is not None and pl.room is room:
+        pl.room = None
+        pl.seat = -1
+
+
+def zjh_bust_zero(room):
+    for i, st in enumerate(list(room.seats)):
+        if st is None:
+            continue
+        if st.bot:
+            if st.score > 0:
+                continue
+            old = st.bot_mode
+            opts = [k for k in zjh.BOT_MODE_KEYS if k != old] or list(zjh.BOT_MODE_KEYS)
+            st.bot_mode = random.choice(opts)
+            st.score = room.initial_score
+            zjh_log(room, "%s 积分归零，切换为「%s」模式并补充 %d 分" % (
+                st.name, zjh.BOT_MODES[st.bot_mode]["name"], st.score))
+            continue
+        if st.revive_challenge:
+            ch = st.revive_challenge
+            if st.score >= int(ch.get("target") or 0):
+                target = ch.get("target")
+                st.revive_challenge = None
+                zjh_log(room, "%s 完成续命挑战：积分达到 %d 分，挑战成功" % (st.name, st.score))
+                continue
+            if st.score <= 0:
+                st.revive_challenge = None
+                zjh_drop_human(room, i, st, 30 * 60,
+                               "%s 续命挑战中积分归零，挑战失败，移出本场并禁玩 30 分钟" % st.name)
+                continue
+            ch["hands_left"] = int(ch.get("hands_left", ZJH_REVIVE_HANDS)) - 1
+            if ch["hands_left"] <= 0:
+                target = ch.get("target")
+                hands = ch.get("hands", ZJH_REVIVE_HANDS)
+                st.revive_challenge = None
+                zjh_drop_human(room, i, st, 30 * 60,
+                               "%s 未在 %d 局内达到 %d 分，续命挑战失败，移出本场并禁玩 30 分钟" % (
+                                   st.name, hands, target))
+            else:
+                zjh_log(room, "%s 续命挑战：当前 %d 分，目标 %d 分，剩余 %d 局" % (
+                    st.name, st.score, ch.get("target"), ch["hands_left"]))
+            continue
+        if st.revive_pending:
+            continue
+        if st.score <= 0:
+            if st.revive_used:
+                zjh_drop_human(room, i, st, 30 * 60,
+                               "%s 积分再次归零，移出本场并禁玩 30 分钟" % st.name)
+            else:
+                st.revive_pending = True
+                st.again = False
+                zjh_log(room, "%s 积分首次归零，请选择：离开房间（禁玩 10 分钟）或再拿一次积分（未达目标禁玩 30 分钟）" % st.name)
 
 
 def zjh_settle(room):
@@ -1694,6 +1902,7 @@ def zjh_settle(room):
     room.deadline = 0.0
     room.phase_dur = 0.0
     room.start_at = 0.0
+    zjh_bust_zero(room)
     for i, st in enumerate(room.seats):
         if st is None:
             continue
@@ -1733,6 +1942,8 @@ def zjh_dissolve_if_empty(room):
         room.bot_seq = 0
         room.chat_log = []
         room.log = []
+        room.compare_event = None
+        room.compare_seq = 0
     else:
         zjh_rooms.pop(room.code, None)
     return True
@@ -1748,6 +1959,10 @@ def zjh_leave(p):
     p.seat = -1
     if st is None or st.cid != p.cid:
         return
+    if st.revive_pending:
+        st.revive_pending = False
+        zjh_ban_user(st.user or st.name, ZJH_BAN_SEC)
+        zjh_log(room, "%s 选择离开房间，禁玩 10 分钟" % st.name)
     if room.phase == "playing":
         st.gone = True
         st.auto = True
@@ -1764,10 +1979,15 @@ def zjh_join(p, code):
     room = zjh_rooms.get(code)
     if room is None:
         return "房间不存在"
+    until = zjh_ban_until(p.user)
+    if until > time.time():
+        mins = max(1, int((until - time.time() + 59) // 60))
+        return "禁玩中，%d 分钟内无法进入炸金花模式" % mins
     i = zjh_seat_of(room, p.cid)
     if i >= 0:
         st = room.seats[i]
         st.name = p.name
+        st.user = p.user or st.user
         if not st.gone:
             return None
         if p.room is not None and p.room is not room:
@@ -1789,7 +2009,7 @@ def zjh_join(p, code):
     if not free:
         return "房间已满（最多 %d 人）" % len(room.seats)
     i = free[0]
-    room.seats[i] = ZSeat(p.cid, p.name)
+    room.seats[i] = ZSeat(p.cid, p.name, room.initial_score, p.user)
     p.room = room
     p.seat = i
     for m in room.chat_log:
@@ -1806,7 +2026,9 @@ def zjh_ready(room):
         elif len(occupied) == len(room.seats) and not room.start_at:
             room.start_at = time.time() + ZJH_START_SEC
     elif room.phase == "over":
-        if len(occupied) >= 2 and all(s.again or s.bot for s in occupied):
+        if (len(occupied) >= 2
+                and not any(s.revive_pending for s in occupied)
+                and all(s.again or s.bot for s in occupied)):
             zjh_start(room)
 
 
@@ -1863,13 +2085,22 @@ def zjh_do_compare(room, seat, target):
     last = dict(g.last)
     st.last = last
     target_st = room.seats[last["target"]] if 0 <= last.get("target", -1) < len(room.seats) else None
-    if target_st is not None and target_st is not st:
-        target_st.last = last
     winner = room.seats[last["winner"]]
     loser = room.seats[last["loser"]]
     if loser is not None:
-        loser.last = {"type": "out", "text": "比牌输给 %s" % (winner.name if winner is not None else "对手")}
-    dark = last.get("dark")
+        loser.last = {"type": "out", "text": "比牌出局"}
+    dark = bool(last.get("dark"))
+    room.compare_seq += 1
+    room.compare_event = {
+        "id": "%d-%d" % (int(time.time() * 1000), room.compare_seq),
+        "initiator": seat,
+        "target": last.get("target", -1),
+        "winner": last["winner"],
+        "loser": last["loser"],
+        "winner_name": winner.name if winner is not None else "座位",
+        "loser_name": loser.name if loser is not None else "座位",
+        "dark": dark,
+    }
     zjh_log(room, "%s %s %s 比牌，%s 胜出" % (
         st.name, "暗开" if dark else "与",
         target_st.name if target_st is not None else "对手",
@@ -1929,9 +2160,16 @@ def zjh_act_join(p, d):
 
 
 def zjh_act_create(p, d):
+    until = zjh_ban_until(p.user)
+    if until > time.time():
+        mins = max(1, int((until - time.time() + 59) // 60))
+        return "禁玩中，%d 分钟内无法进入炸金花模式" % mins
     nick = str(d.get("name", "")).strip()[:12]
     if nick:
         p.name = nick
+    mode = str(d.get("mode", "") or "high").strip()
+    if mode not in ZJH_MODES:
+        return "模式无效，请重新选择"
     name = str(d.get("room_name", "")).strip()[:16] or ("%s的房间" % p.name)
     for _ in range(100):
         code = str(random.randint(1000, 9999))
@@ -1939,7 +2177,7 @@ def zjh_act_create(p, d):
             break
     else:
         return "房间号分配失败，请重试"
-    zjh_rooms[code] = ZRoom(code, name)
+    zjh_rooms[code] = ZRoom(code, name, mode)
     return zjh_join(p, code)
 
 
@@ -1979,7 +2217,48 @@ def zjh_act_again(p, d=None):
     st = room.seats[p.seat] if 0 <= p.seat < len(room.seats) else None
     if st is None:
         return "你已经不在座位上"
+    if st.revive_pending:
+        return "请先选择积分归零后的处理方式"
     st.again = True
+    zjh_ready(room)
+    return None
+
+
+def zjh_act_revive(p, d=None):
+    room = p.room
+    if room is None:
+        return "你不在房间里"
+    st = room.seats[p.seat] if 0 <= p.seat < len(room.seats) else None
+    if st is None or st.bot or not st.revive_pending:
+        return "当前不需要选择"
+    choice = str((d or {}).get("choice", "")).strip()
+    if choice == "leave":
+        st.revive_pending = False
+        st.again = False
+        zjh_drop_human(room, p.seat, st, ZJH_BAN_SEC,
+                       "%s 选择离开房间，禁玩 10 分钟" % st.name)
+        if p.room is room:
+            p.room = None
+            p.seat = -1
+        if not zjh_dissolve_if_empty(room) and room.phase == "over":
+            zjh_ready(room)
+        return None
+    opt = next((o for o in ZJH_REVIVE_OPTIONS if o["id"] == choice), None)
+    if opt is None:
+        return "无效的选择"
+    init = room.initial_score
+    grant = int(init * opt["grant_ratio"])
+    target = int(init * opt["target_ratio"])
+    st.score = grant
+    st.revive_used = True
+    st.revive_pending = False
+    st.again = False
+    st.revive_challenge = {
+        "option": choice, "name": opt["name"], "grant": grant, "target": target,
+        "hands": ZJH_REVIVE_HANDS, "hands_left": ZJH_REVIVE_HANDS,
+    }
+    zjh_log(room, "%s 选择「%s」：领取 %d 分，限 %d 局内达到 %d 分，否则移出本场并禁玩 30 分钟" % (
+        st.name, opt["name"], grant, ZJH_REVIVE_HANDS, target))
     zjh_ready(room)
     return None
 
@@ -2010,8 +2289,9 @@ def zjh_act_add_bot(p, d=None):
         return "房间已满（最多 %d 人）" % len(room.seats)
     room.bot_seq += 1
     st = ZSeat("zbot-%d%04d" % (int(time.time() * 1000), random.randint(0, 9999)),
-               "电脑%d" % room.bot_seq)
+               "电脑%d" % room.bot_seq, room.initial_score)
     st.bot = True
+    st.bot_mode = random.choice(zjh.BOT_MODE_KEYS)
     st.auto = True
     room.seats[free[0]] = st
     zjh_ready(room)
@@ -2122,6 +2402,7 @@ ZJH_ACTIONS = {
     "zjh_create": zjh_act_create,
     "zjh_leave": zjh_act_leave,
     "zjh_again": zjh_act_again,
+    "zjh_revive": zjh_act_revive,
     "zjh_start": zjh_act_start,
     "zjh_add_bot": zjh_act_add_bot,
     "zjh_remove_bot": zjh_act_remove_bot,
@@ -2174,6 +2455,10 @@ def zjh_ticker():
                             continue
                         pl = zjh_players.get(st.cid)
                         if pl is None or (not pl.online and now - pl.last_seen > ZJH_OFFLINE_SEC):
+                            if st.revive_pending:
+                                st.revive_pending = False
+                                zjh_ban_user(st.user or st.name, ZJH_BAN_SEC)
+                                zjh_log(room, "%s 掉线离场，禁玩 10 分钟" % st.name)
                             room.seats[i] = None
                             room.start_at = 0.0
                             removed = True
@@ -2229,7 +2514,7 @@ def presence_snapshot():
     for pl in list(ddz_players.values()):
         add("ddz", "斗地主", pl)
     for pl in list(zjh_players.values()):
-        add("zjh", "炸金花", pl)
+        add("zjh", "xx工作台", pl)
     out = []
     for name in ALLOWED_USERS:
         items = locs[name]
@@ -2332,7 +2617,7 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/ddz/events":
             self._ddz_sse((parse_qs(u.query).get("cid") or [""])[0])
         elif u.path == "/api/zjh/events":
-            self._zjh_sse((parse_qs(u.query).get("cid") or [""])[0])
+            self._zjh_sse((parse_qs(u.query).get("cid") or [""])[0], self._auth_user())
         elif u.path == "/api/ddz/ai":
             self._json(ddz_ai.public_config())
         elif u.path == "/api/presence":
@@ -2546,7 +2831,7 @@ class Handler(BaseHTTPRequestHandler):
             ddz_push()
         self._stream(p, q, tok, 3)
 
-    def _zjh_sse(self, cid):
+    def _zjh_sse(self, cid, auth_user=""):
         if not cid or len(cid) > 64:
             self._json({"error": "bad cid"}, 400)
             return
@@ -2557,6 +2842,8 @@ class Handler(BaseHTTPRequestHandler):
             if p is None:
                 p = ZPlayer(cid)
                 zjh_players[cid] = p
+            if auth_user:
+                p.user = auth_user
             p.q = q
             p.conn = tok
             p.online = True

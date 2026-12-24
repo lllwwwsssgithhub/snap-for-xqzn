@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>炸金花 · 局域网版</title>
+<title>xx工作台</title>
 <style>
 *{box-sizing:border-box}
 html{background:#fff;-webkit-text-size-adjust:100%}
@@ -20,38 +20,54 @@ h4{margin:0 0 8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#000c;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw;text-align:center}
 #toast.show{opacity:.95}
-#lobby{max-width:480px;margin:clamp(12px,4vh,40px) auto;padding:clamp(14px,4vw,20px);background:#fff;color:#222;border-radius:14px;box-shadow:0 4px 20px #0003;width:min(480px,calc(100vw - 24px))}
-#lobby h1{margin:0 0 4px;font-size:28px;color:#c2410c}
-#lobby .tip{color:#777;font-size:13px;margin:0 0 14px}
+#lobby,#modeScreen{max-width:480px;margin:clamp(12px,4vh,40px) auto;padding:clamp(14px,4vw,20px);background:#fff;color:#222;border-radius:14px;box-shadow:0 4px 20px #0003;width:min(480px,calc(100vw - 24px))}
+#lobby h1,#modeScreen h1{margin:0 0 4px;font-size:28px;color:#c2410c}
+#lobby .tip,#modeScreen .tip{color:#777;font-size:13px;margin:0 0 14px}
 #lobby input[type=text]{width:100%}
-#lobby a{color:#4f7cff;font-size:14px}
+#lobby a,#modeScreen a{color:#4f7cff;font-size:14px}
 #lobby .panel{border:1px solid #e6e9f2;border-radius:10px;padding:12px;margin-top:12px}
+.modeCards{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.modeCard{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:14px 15px;border-radius:12px;border:1px solid #f3d7c8;background:linear-gradient(135deg,#fff8f3,#fff);color:#222;text-align:left;box-shadow:0 2px 8px #0001}
+.modeCard:hover{border-color:#c2410c;background:linear-gradient(135deg,#fff1e6,#fff)}
+.modeCard .mn{display:block;font-size:17px;font-weight:800;margin-bottom:3px}
+.modeCard .mi{display:block;font-size:12.5px;color:#777}
+.modeCard .mp{font-size:13px;font-weight:700;color:#c2410c;white-space:nowrap}
+.modeCard:disabled{opacity:.5;cursor:not-allowed;background:#f8f9fa}
+.modeCard:disabled .mp{color:#868e96}
+#banBox{background:#fff5f5;border:1px solid #ffa8a8;color:#c92a2a;border-radius:10px;padding:10px 12px;margin:10px 0 2px;font-size:13px;line-height:1.6}
+#banBox b{display:block;font-size:14px;margin-bottom:2px}
+.modeDesc{margin:10px 0 12px!important}
 .room{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed #e6e9f2;font-size:14px;color:#222}
 .room:last-child{border:0}
 .room b{flex:1}
 .room span{color:#888;font-size:13px}
 #connTip{color:#999;font-size:12px;margin:12px 0 6px}
-#table{display:grid;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:8px;padding:8px;width:100%;min-height:100vh;min-height:100dvh;max-width:1360px;margin:0 auto}
+#table{display:grid;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto minmax(0,1fr) auto auto;gap:8px;padding:8px;width:100%;min-height:100vh;min-height:100dvh;max-width:1360px;margin:0 auto}
 #top{grid-column:1/3;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff4ed;border:1px solid #f3d7c8;border-radius:12px;padding:8px 12px}
 #top button{min-height:36px;padding:0 12px;font-size:14px}
 #rulesBtn{margin-left:auto}
 #roomInfo{font-weight:700}
 #gameInfo{font-size:14px;color:#9a3412}
-.seat{background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:10px;font-size:14px;min-width:0;display:flex;flex-direction:column;gap:5px}
-.seat.me{grid-column:1;grid-row:4;background:#f1f4f9}
-.seat.turn{outline:3px solid #f59f00;border-color:#f59f00;background:#fff9db;box-shadow:0 0 0 4px #ffe8cc;animation:turnPulse 1.2s ease-in-out infinite}
-@keyframes turnPulse{0%,100%{box-shadow:0 0 0 3px #ffe8cc}50%{box-shadow:0 0 0 7px #ffd8a8}}
-.seat.turn .nm::before{content:"▶ ";color:#e8590c}
-.seat.is-folded{background:#f8f9fa;border-color:#ced4da}
-.seat.is-out{background:#fff5f5;border-color:#ff8787}
-#others{grid-column:1;grid-row:3;display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;align-content:start;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-#others .seat{padding:8px;gap:3px}
-#others .cd{min-height:16px}
-#othersEmpty{grid-column:1/-1;color:#999;font-size:13px;text-align:center;padding:10px 0}
-.seat .nm{font-weight:700;font-size:15px;word-break:break-all}
-.seat .sc{opacity:.9}
+#arena{grid-column:1;grid-row:2;position:relative;min-height:clamp(380px,60dvh,620px);isolation:isolate}
+#tableSurface{position:absolute;left:8%;right:8%;top:11%;bottom:11%;border-radius:999px;background:radial-gradient(ellipse at 50% 42%,#228b5e 0%,#15734b 48%,#0b5334 100%);border:clamp(6px,1vw,10px) solid #8b5e34;box-shadow:inset 0 0 0 2px #e2c08d,inset 0 0 42px #0005,0 16px 36px #0007}
+#tableSurface::after{content:"";position:absolute;inset:6%;border-radius:999px;border:2px dashed #ffffff29;pointer-events:none}
+.seat{background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:7px 9px;font-size:12.5px;min-width:0;display:flex;flex-direction:column;gap:3px;box-shadow:0 4px 12px #0003}
+.seat.me{position:absolute;left:50%;top:auto;bottom:2%;transform:translateX(-50%);width:clamp(112px,14vw,158px);z-index:5}
+.seat.turn{outline:3px solid #f59f00;border-color:#f59f00;background:#fff9db;box-shadow:0 0 0 4px #ffe8cc,0 4px 14px #0004;animation:turnPulse 1.2s ease-in-out infinite}
+@keyframes turnPulse{0%,100%{box-shadow:0 0 0 3px #ffe8cc,0 4px 14px #0004}50%{box-shadow:0 0 0 7px #ffd8a8,0 4px 14px #0004}}
+.seat.is-folded{background:#f8f9fa;border-color:#ced4da;opacity:.86}
+.seat.is-out{background:#fff5f5;border-color:#ff8787;opacity:.82}
+#others{position:absolute;inset:0;z-index:4;pointer-events:none}
+#others .seat{position:absolute;transform:translate(-50%,-50%);width:clamp(102px,13vw,148px);pointer-events:auto}
+#othersEmpty{position:absolute;left:50%;top:15%;transform:translateX(-50%);color:#fff;font-size:13px;text-align:center;padding:10px 0;text-shadow:0 1px 3px #000;white-space:nowrap}
+.seat .nm{font-weight:700;font-size:13px;word-break:break-word;display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+.seat .sc{opacity:.9;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tag{font-style:normal;font-size:11px;padding:1px 6px;border-radius:6px;background:#ffd43b;color:#664d00;margin-left:4px}
 .tag.bot{background:#adb5bd;color:#fff}
+.tag.bmode{font-size:10.5px;padding:1px 5px;color:#fff;font-weight:700}
+.tag.bmode.wild{background:#7048e8}
+.tag.bmode.aggro{background:#e8590c}
+.tag.bmode.tight{background:#1971c2}
 .tag.off{background:#868e96;color:#fff}
 .tag.ok{background:#51cf66;color:#fff}
 .tag.seen{background:#5f3dc4;color:#fff;font-weight:700}
@@ -59,26 +75,31 @@ h4{margin:0 0 8px}
 .tag.fold{background:#e03131;color:#fff;font-weight:700}
 .tag.out{background:#a61e4d;color:#fff;font-weight:700}
 .tag.turn{background:#f59f00;color:#fff;font-weight:700}
-.seat .cd{font-size:13px;color:#d9480f;min-height:18px;font-weight:700}
-.seat .act{font-size:13px;min-height:20px;line-height:1.35}
-.seat .act.act-look{color:#5f3dc4;font-weight:700}
-.seat .act.act-fold{color:#c92a2a;font-weight:700}
-.seat .act.act-out{color:#a61e4d;font-weight:700}
-.seat .act.act-win{color:#1a7f37;font-weight:700}
-.seat .act.act-lose{color:#c92a2a;font-weight:700}
-.seat .act.act-bet{color:#d9480f;font-weight:600}
-#center{grid-column:1;grid-row:2;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;min-height:100px;text-align:center}
-#centerMsg{font-size:17px;font-weight:700}
-#centerSub{font-size:12.5px;color:#666;white-space:normal;max-height:72px;overflow-y:auto;width:100%;text-align:left;line-height:1.45;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 4px}
-#centerSub .glLine{padding:1px 2px;border-bottom:1px dashed #e3e7ef;word-break:break-word}
-#centerSub .glLine:last-child{border-bottom:0}
-#hand{display:flex;gap:8px;overflow-x:auto;padding:12px 4px 6px;min-height:104px;align-items:center;justify-content:center;-webkit-overflow-scrolling:touch}
+.tag.revive{background:#7048e8;color:#fff;font-weight:700}
+.tag.pending{background:#e8590c;color:#fff;font-weight:700}
+#center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(46%,460px);min-width:210px;background:rgba(4,32,22,.42);border:1px solid rgba(255,255,255,.28);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 12px;text-align:center;color:#fff;z-index:3;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 8px 24px #0004}
+#centerMsg{font-size:clamp(14px,1.7vw,17px);font-weight:700;color:#fff;text-shadow:0 1px 3px #0006}
+#centerMeta{display:flex;align-items:center;justify-content:center;gap:8px;min-height:22px}
+#turnTimer{font-size:12px;font-weight:700;color:#ffe066;min-height:0}
+#actionLogBtn{min-height:22px;padding:0 10px;font-size:11.5px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.38);color:#fff}
+#actionLogBtn:hover{background:rgba(255,255,255,.28)}
+.actionLogList{max-height:min(62vh,520px);max-height:min(62dvh,520px);overflow-y:auto;font-size:13.5px;line-height:1.65;border:1px solid #e9ecef;border-radius:10px;padding:8px 10px;background:#f8f9fa;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.actionLogList .glLine{padding:3px 2px;border-bottom:1px dashed #e3e7ef;word-break:break-word}
+.actionLogList .glLine:last-child{border-bottom:0}
+.actionLogList .empty{color:#999;text-align:center;padding:12px}
+#handWrap{grid-column:1;grid-row:3;position:relative;display:flex;align-items:center;justify-content:center;min-height:96px}
+#hand{display:flex;gap:8px;overflow-x:auto;padding:10px 56px 4px;min-height:90px;align-items:center;justify-content:center;-webkit-overflow-scrolling:touch;width:100%}
+#peekBtn{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:44px;height:44px;min-height:0;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.94);border:1px solid #e3e7ef;color:#c2410c;z-index:6;box-shadow:0 4px 12px #0004}
+#peekBtn.covered{background:#343a40;color:#fff;border-color:#343a40}
+#peekBtn svg{width:24px;height:24px;display:block}
+#peekBtn .eyeSlash{display:none}
+#peekBtn.covered .eyeSlash{display:block}
 #hand .card{width:clamp(56px,18vw,72px);height:auto;aspect-ratio:72/102;cursor:pointer}
 #hand .card .r{font-size:25px}
 #hand .card .s{font-size:22px}
-#actions{grid-column:1;grid-row:5;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#actions{grid-column:1;grid-row:4;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #actions button{min-width:84px}
-#side{grid-column:2;grid-row:2/6;display:flex;flex-direction:column;min-height:0}
+#side{grid-column:2;grid-row:2/5;display:flex;flex-direction:column;min-height:0}
 #chat{flex:1;display:flex;flex-direction:column;background:#f1f4f9;border:1px solid #e3e7ef;border-radius:12px;padding:8px;min-height:0;position:relative}
 #chatLog{flex:1;overflow:auto;font-size:14px;min-height:80px}
 .msg{padding:4px 6px;border-radius:6px;margin-bottom:3px;word-break:break-word}
@@ -112,40 +133,78 @@ h4{margin:0 0 8px}
 .raiseCustom{display:flex;gap:8px;align-items:center;margin-top:12px}
 .raiseCustom input{flex:1;min-width:0}
 .raiseCustom button{min-width:96px}
+.reviveOptions{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.reviveOptions button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;min-height:54px;background:#fff4ed;color:#7c2d12;border:1px solid #f3d7c8}
+.reviveOptions button:hover{background:#ffedd5;border-color:#c2410c}
+.reviveOptions button.leave{background:#f8f9fa;color:#495057;border-color:#dee2e6}
+.reviveOptions button.leave:hover{background:#e9ecef;border-color:#adb5bd}
+.reviveOptions .rvN{font-weight:800;font-size:15px}
+.reviveOptions .rvD{font-size:12.5px;color:#666;font-weight:400}
 .rules{font-size:15px;line-height:1.75}
 .rules ul{margin:0;padding-left:20px}
 .rules li{margin-bottom:7px}
 .rules b{color:#9a3412}
-#resultBox{background:#fff;color:#222;border-radius:14px;padding:clamp(12px,4vw,18px);width:min(460px,calc(100vw - 20px));max-height:92vh;max-height:92dvh;overflow:auto;-webkit-overflow-scrolling:touch}
+#resultBox{background:#fff;color:#222;border-radius:14px;padding:clamp(12px,4vw,18px);width:min(520px,calc(100vw - 20px));max-height:92vh;max-height:92dvh;overflow:auto;-webkit-overflow-scrolling:touch}
 #resultBox h3{margin:0 0 8px;font-size:22px;text-align:center}
 #resultBox .win{color:#1a7f37}
 #resultBox .lose{color:#c92a2a}
 #resultBox .reason{text-align:center;color:#666;font-size:13px;margin-bottom:8px}
+#resultBox .resTabs{display:flex;gap:4px;background:#f1f3f5;border-radius:10px;padding:4px;margin:8px 0 10px}
+#resultBox .resTabs button{flex:1;min-height:36px;border-radius:8px;background:transparent;color:#495057;border:0;font-weight:700;font-size:14px;padding:0 8px;box-shadow:none}
+#resultBox .resTabs button.active{background:#fff;color:#9a3412;box-shadow:0 1px 5px #0002}
 #resultBox table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}
 #resultBox td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:middle}
 #resultBox .plus{color:#1a7f37}
 #resultBox .minus{color:#c92a2a}
 #resultBox .btns{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
-#resultBox .resHand{margin:8px 0}
-#resultBox .resWho{font-size:13px;color:#495057;margin-bottom:4px;font-weight:700}
-#resultBox .resCards{display:flex;gap:5px}
-#resultBox .resCards .card{width:48px;height:68px}
-#resultBox .resCards .card .r{font-size:17px}
-#resultBox .resCards .card .s{font-size:15px}
+#resultBox .handsGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:4px 0 2px}
+#resultBox .resHand{margin:0;padding:8px;border:1px solid #e9ecef;border-radius:10px;background:#f8f9fa}
+#resultBox .resHand.winnerCard{border-color:#f59f00;background:#fff9db;box-shadow:0 0 0 2px #ffe066}
+#resultBox .resWho{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:12.5px;color:#495057;margin-bottom:6px;font-weight:700}
+#resultBox .resType{font-size:11.5px;font-weight:700;color:#9a3412;background:#fff3bf;border-radius:999px;padding:1px 6px;white-space:nowrap}
+#resultBox .resHand.winnerCard .resType{background:#f08c00;color:#fff}
+#resultBox .resCards{display:flex;gap:5px;justify-content:center}
+#resultBox .resCards .card{width:42px;height:60px}
+#resultBox .resCards .card .r{font-size:15px}
+#resultBox .resCards .card .s{font-size:13px}
 .card{position:relative;width:52px;height:74px;border-radius:8px;background:#fff;border:1px solid #b9c0cc;box-shadow:0 1px 3px #0003;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:700;user-select:none;flex:0 0 auto;color:#212529}
 .card.red{color:#e03131}
 .card.blk{color:#212529}
 .card .r{font-size:19px;line-height:1}
 .card .s{font-size:16px;line-height:1;font-style:normal}
 .card.back{background:repeating-linear-gradient(45deg,#7c3aed,#7c3aed 6px,#6d28d9 6px,#6d28d9 12px);border:2px solid #fff;box-shadow:0 0 0 1px #7c3aed,0 1px 3px #0003}
+/* 比牌动画 */
+#compareFx{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;pointer-events:none;background:radial-gradient(circle at 50% 50%,#0009 0%,#0006 32%,#0000 64%);opacity:0;transition:opacity .18s}
+#compareFx.show{opacity:1}
+.cmpTitle{font-size:14px;letter-spacing:4px;color:#ffe066;font-weight:700;text-shadow:0 2px 6px #000}
+.cmpStage{display:flex;align-items:center;gap:clamp(10px,3vw,26px);position:relative}
+.cmpSlot{animation-duration:.36s;animation-timing-function:cubic-bezier(.16,.9,.3,1.2);animation-fill-mode:both}
+.cmpLeft{animation-name:cmpFromLeft}
+.cmpRight{animation-name:cmpFromRight}
+@keyframes cmpFromLeft{from{transform:translateX(-70vw) rotate(-18deg) scale(.8);opacity:0}to{transform:none;opacity:1}}
+@keyframes cmpFromRight{from{transform:translateX(70vw) rotate(18deg) scale(.8);opacity:0}to{transform:none;opacity:1}}
+.cmpCard{min-width:clamp(110px,24vw,170px);max-width:36vw;padding:14px 12px 11px;border-radius:16px;background:linear-gradient(160deg,#fff,#f1f4f9);border:2px solid #ced4da;box-shadow:0 12px 30px #0008;display:flex;flex-direction:column;align-items:center;gap:6px;color:#212529;font-weight:700}
+.cmpWho{font-size:clamp(15px,2.4vw,20px);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmpBadge{font-size:12px;padding:2px 10px;border-radius:999px;background:#e9ecef;color:#495057}
+.cmpCard.win{border-color:#f59f00;background:linear-gradient(160deg,#fff9db,#ffec99);box-shadow:0 0 0 4px #ffd43b66,0 0 34px #ffd43bcc,0 14px 34px #0008;animation:cmpWin .55s .3s both}
+.cmpCard.win .cmpBadge{background:#f08c00;color:#fff}
+.cmpCard.lose{border-color:#adb5bd;background:linear-gradient(160deg,#e9ecef,#ced4da);filter:grayscale(.7);animation:cmpLose .55s .3s both}
+.cmpCard.lose .cmpBadge{background:#868e96;color:#fff}
+@keyframes cmpWin{0%{transform:scale(1)}40%{transform:scale(1.13) rotate(-2deg)}100%{transform:scale(1.06)}}
+@keyframes cmpLose{0%{transform:none}100%{transform:translateY(18px) rotate(-6deg) scale(.94);opacity:.78}}
+.cmpVs{width:clamp(44px,8vw,62px);height:clamp(44px,8vw,62px);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:clamp(16px,3vw,22px);font-weight:900;color:#fff;background:radial-gradient(circle at 35% 30%,#ff922b,#e03131 65%,#a61e4d);box-shadow:0 0 0 4px #ffffff40,0 8px 20px #0008;position:relative;z-index:2}
+#compareFx.show .cmpVs{animation:cmpVs .48s .24s both}
+@keyframes cmpVs{0%{transform:scale(.2);opacity:0}55%{transform:scale(1.35);opacity:1}100%{transform:scale(1)}}
+.cmpResult{font-size:clamp(15px,2.5vw,20px);font-weight:800;color:#fff;background:#000000a8;border:1px solid #ffffff38;border-radius:999px;padding:7px 18px;text-shadow:0 1px 4px #000;box-shadow:0 8px 24px #0006}
+#compareFx.show .cmpResult{animation:cmpResult .4s .58s both}
+@keyframes cmpResult{from{transform:translateY(10px) scale(.92);opacity:0}to{transform:none;opacity:1}}
 @media(max-width:960px){
   #table{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
   #top{grid-column:1}
-  #center{grid-column:1;grid-row:2}
-  #others{grid-column:1;grid-row:3}
-  .seat.me{grid-column:1;grid-row:4}
-  #actions{grid-column:1;grid-row:5}
-  #side{grid-column:1;grid-row:6;max-height:340px}
+  #arena{grid-column:1;grid-row:2}
+  #hand{grid-column:1;grid-row:3}
+  #actions{grid-column:1;grid-row:4}
+  #side{grid-column:1;grid-row:5;max-height:340px}
 }
 @media(max-width:700px){
   body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom)}
@@ -157,17 +216,22 @@ h4{margin:0 0 8px}
   #roomInfo{font-size:clamp(13px,3.8vw,14px)}
   #gameInfo{font-size:clamp(12px,3.5vw,13px);line-height:1.45}
   #top button{min-height:38px;padding:0 clamp(8px,2.5vw,10px);font-size:clamp(12px,3.6vw,14px)}
-  #center{min-height:clamp(70px,11dvh,90px);padding:clamp(6px,2vw,8px)}
-  #centerMsg{font-size:clamp(14px,4.2vw,15px)}
-  #centerSub{font-size:clamp(11px,3.4vw,12px);max-height:clamp(46px,9dvh,68px)}
-  #others{grid-template-columns:repeat(auto-fill,minmax(min(130px,42vw),1fr));gap:6px;max-height:clamp(150px,30dvh,320px);overflow-y:auto;overscroll-behavior:contain;padding-right:2px;-webkit-overflow-scrolling:touch}
-  #others .seat{padding:clamp(5px,1.8vw,8px)}
-  .seat{padding:clamp(6px,2vw,8px);font-size:clamp(12px,3.4vw,13px);gap:3px}
-  .seat .nm{font-size:clamp(13px,3.8vw,14px)}
-  .seat .cd{min-height:16px;font-size:clamp(11px,3.2vw,13px)}
-  .seat .act{min-height:18px;font-size:clamp(11px,3.2vw,12px)}
-  .tag{font-size:clamp(9px,2.8vw,10px);padding:1px 5px;margin-left:3px}
-  #hand{min-height:clamp(76px,14dvh,96px);padding:clamp(6px,2vw,10px) 4px 4px}
+  #arena{min-height:0;height:clamp(300px,44dvh,400px)}
+  #tableSurface{left:4%;right:4%;top:9%;bottom:9%;border-width:5px}
+  #center{width:48%;min-width:0;padding:6px 8px;border-radius:12px}
+  #centerMsg{font-size:clamp(13px,3.8vw,14px)}
+  #turnTimer{font-size:11px}
+  #others .seat{width:clamp(82px,23vw,108px)}
+  .seat.me{width:clamp(94px,26vw,122px)}
+  .seat{padding:5px 6px;font-size:clamp(10.5px,3vw,12px);gap:2px;border-radius:10px}
+  .seat .nm{font-size:clamp(11px,3.4vw,13px)}
+  .seat .sc{font-size:clamp(10px,3vw,11.5px)}
+  .tag{font-size:clamp(8.5px,2.5vw,10px);padding:1px 4px;margin-left:0}
+  #handWrap{grid-column:1;grid-row:3}
+  #hand{min-height:clamp(68px,12dvh,88px);padding:clamp(4px,1.5vw,8px) 50px 2px}
+  #handWrap{min-height:clamp(68px,12dvh,88px)}
+  #peekBtn{right:4px;width:40px;height:40px}
+  #peekBtn svg{width:22px;height:22px}
   #hand .card{width:clamp(52px,17vw,64px)}
   #hand .card .r{font-size:clamp(19px,5.8vw,22px)}
   #hand .card .s{font-size:clamp(17px,5.2vw,20px)}
@@ -189,15 +253,22 @@ h4{margin:0 0 8px}
 }
 @media(max-width:420px){
   #actions button{flex:1 1 calc(50% - 3px);min-width:0}
-  #others{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .tag{margin-left:2px;padding:1px 4px}
-  #resultBox .resCards .card{width:42px;height:60px}
+  #others .seat{width:clamp(78px,22vw,96px)}
+  .tag{padding:1px 3px}
+  #resultBox .handsGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #resultBox .resHand{padding:6px}
+  #resultBox .resWho{font-size:11.5px}
+  #resultBox .resType{font-size:10.5px;padding:1px 4px}
+  #resultBox .resCards .card{width:36px;height:52px}
+  #resultBox .resCards .card .r{font-size:13px}
+  #resultBox .resCards .card .s{font-size:11px}
 }
 @media (max-height:520px) and (max-width:700px){
-  #others{max-height:110px}
-  #centerSub{max-height:38px}
-  #center{min-height:56px}
-  #hand{min-height:64px;padding-top:4px}
+  #arena{height:250px;min-height:250px}
+  #center{padding:4px 6px}
+  #handWrap{min-height:58px}
+  #hand{min-height:58px;padding:2px 44px 0}
+  #peekBtn{width:36px;height:36px}
   #hand .card{width:44px}
   #side{max-height:150px}
   #chatLog{height:80px}
@@ -205,9 +276,10 @@ h4{margin:0 0 8px}
 @media (max-height:520px) and (min-width:701px){
   #table{gap:4px;padding:4px}
   #top{padding:4px 10px}
-  .seat{padding:6px;gap:2px;font-size:13px}
-  #center{min-height:64px;padding:6px}
-  #hand{padding:6px 4px;min-height:72px}
+  #arena{min-height:300px}
+  .seat{padding:5px 7px;gap:2px;font-size:12px}
+  #center{padding:6px 8px;min-width:190px}
+  #hand{padding:4px 56px 2px;min-height:64px}
   #hand .card{width:48px;height:68px}
   #actions button{min-height:40px}
   #chat{padding:6px}
@@ -217,7 +289,6 @@ h4{margin:0 0 8px}
   #side{max-height:150px}
 }
 /* ===== 视觉特效（与斗地主同步） ===== */
-#center{position:relative}
 /* 发牌飞入 / 看牌翻面 */
 @keyframes dealIn{0%{transform:translate(0,-90px) rotate(-16deg) scale(.5);opacity:0}65%{opacity:1}100%{transform:none;opacity:1}}
 #hand .card.deal{animation:dealIn .5s cubic-bezier(.2,1.1,.35,1) both;animation-delay:calc(var(--i,0) * 95ms)}
@@ -294,7 +365,7 @@ h4{margin:0 0 8px}
 body.wp{background:transparent}
 body.wp::before{content:"";position:fixed;inset:0;z-index:-2;background-image:var(--wp-img);background-size:cover;background-position:center;background-repeat:no-repeat}
 body.wp::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#0b12201a,#0b12204d)}
-body.wp #lobby{background:#fffffff2}
+body.wp #lobby,body.wp #modeScreen{background:#fffffff2}
 body.wp #top,body.wp .seat,body.wp #center,body.wp #chat{background:linear-gradient(180deg,#0f172ae6,#0f1726cc);border:1px solid #ffffff26;color:#f1f3f5;box-shadow:0 12px 30px #00000059,inset 0 1px 0 #ffffff1f;-webkit-backdrop-filter:blur(4px) saturate(1.2);backdrop-filter:blur(4px) saturate(1.2)}
 body.wp #top{border-radius:14px}
 body.wp .seat.turn{outline:2px solid #ffd43b;background:linear-gradient(180deg,#3b2f0fe6,#2a2209cc);box-shadow:0 0 0 4px #ffd43b33,0 12px 30px #00000059}
@@ -303,8 +374,6 @@ body.wp .seat.is-out{background:linear-gradient(180deg,#3b1f1fe6,#2a1515cc)}
 body.wp .seat .sc{color:#ced4da}
 body.wp .seat .cd{color:#ffc078}
 body.wp #centerMsg{color:#f8f9fa}
-body.wp #centerSub{color:#ced4da}
-body.wp #centerSub .glLine{border-bottom-color:#ffffff1f}
 body.wp #hand{background:#ffffff1f;border:1px solid #ffffff30;border-radius:14px}
 body.wp #hand .card{box-shadow:0 4px 12px #00000066}
 body.wp #chatLog{color:#e9ecef}
@@ -348,9 +417,18 @@ body.wp .rules b{color:#ffc078}
 <body>
 <div id="toast"></div>
 
-<div id="lobby">
-  <h1>炸金花</h1>
-  <p class="tip">2-10 人联机 · 底注 1 分 · 看牌、跟注、加注、比牌、弃牌</p>
+<div id="modeScreen" class="hidden">
+  <h1>xx工作台</h1>
+  <p class="tip">选择场次模式进入炸金花</p>
+  <div id="banBox" class="hidden"></div>
+  <div id="modeCards" class="modeCards"></div>
+  <p class="tip modeDesc">积分首次归零时，真人可选择离开房间（禁玩 10 分钟）或再拿一次积分续命（限定局数内未达目标则禁玩 30 分钟）；续命后再次归零直接移出并禁玩 30 分钟。电脑会随机切换人机模式并补充初始积分。</p>
+  <a href="/">← 返回游戏选择</a>
+</div>
+
+<div id="lobby" class="hidden">
+  <h1 id="lobbyTitle">xx工作台</h1>
+  <p class="tip" id="lobbyTip">2-10 人联机 · 不同场次底分不同 · 看牌、跟注、加注、比牌、弃牌</p>
   <input id="nameInput" type="text" maxlength="12" placeholder="你的昵称">
   <div class="panel"><h4>房间</h4><div id="roomList"></div></div>
   <div class="panel row">
@@ -362,7 +440,8 @@ body.wp .rules b{color:#ffc078}
     <button id="createBtn">创建房间</button>
   </div>
   <p id="connTip">正在连接服务器…</p>
-  <button id="lobbyRulesBtn" class="ghost">查看规则</button>
+  <button id="switchModeBtn" class="ghost">切换模式</button>
+  <button id="lobbyRulesBtn" class="ghost" style="margin-left:8px">查看规则</button>
   <a href="/" style="margin-left:10px">← 返回游戏选择</a>
 </div>
 
@@ -373,11 +452,21 @@ body.wp .rules b{color:#ffc078}
     <button id="bgBtn" class="ghost" type="button" data-bg-open>壁纸</button>
     <button id="rulesBtn" class="ghost">规则</button>
   </div>
-  <div id="center"><div id="playType"></div><div id="potFx"></div><div id="centerMsg"></div><div id="centerCards"></div><div id="centerSub"></div></div>
-  <div id="others"><div id="othersEmpty" class="hidden">等待其他玩家加入（最多 10 人）</div></div>
-  <div id="me" class="seat me">
-    <div id="meInfo"></div>
+  <div id="arena">
+    <div id="tableSurface"></div>
+    <div id="center"><div id="playType"></div><div id="potFx"></div><div id="centerMsg"></div><div id="centerCards"></div><div id="centerMeta"><span id="turnTimer"></span><button id="actionLogBtn" class="ghost" type="button">行动日志</button></div></div>
+    <div id="others"></div>
+    <div id="me" class="seat me"><div id="meInfo"></div></div>
+  </div>
+  <div id="handWrap">
     <div id="hand"></div>
+    <button id="peekBtn" class="hidden" type="button" title="盖住手牌" aria-label="盖住手牌" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/>
+        <circle cx="12" cy="12" r="3"/>
+        <path class="eyeSlash" d="M3 3l18 18"/>
+      </svg>
+    </button>
   </div>
   <div id="actions"></div>
   <div id="side">
@@ -395,6 +484,16 @@ body.wp .rules b{color:#ffc078}
 
 <div id="result" class="hidden"><div id="resultBox"></div></div>
 
+<div id="compareFx" class="hidden" aria-live="polite">
+  <div class="cmpTitle" id="cmpTitle">比牌</div>
+  <div class="cmpStage">
+    <div class="cmpSlot cmpLeft"><div class="cmpCard" id="cmpLeft"><span class="cmpWho"></span><span class="cmpBadge"></span></div></div>
+    <div class="cmpVs">VS</div>
+    <div class="cmpSlot cmpRight"><div class="cmpCard" id="cmpRight"><span class="cmpWho"></span><span class="cmpBadge"></span></div></div>
+  </div>
+  <div class="cmpResult" id="cmpResult"></div>
+</div>
+
 <div id="raiseModal" class="modal hidden"><div class="modalBox">
   <div class="modalHead"><h3 id="raiseTitle">加注</h3><button class="ghost" data-close="raiseModal">关闭</button></div>
   <div id="raiseInfo" class="modalTip"></div>
@@ -406,9 +505,28 @@ body.wp .rules b{color:#ffc078}
   <div id="raiseHint" class="modalTip"></div>
 </div></div>
 
+<div id="compareModal" class="modal hidden"><div class="modalBox">
+  <div class="modalHead"><h3 id="compareTitle">比牌</h3><button class="ghost" data-close="compareModal">关闭</button></div>
+  <div id="compareInfo" class="modalTip"></div>
+  <div id="compareTargets" class="raisePresets"></div>
+  <div id="compareHint" class="modalTip"></div>
+</div></div>
+
+<div id="reviveModal" class="modal hidden"><div class="modalBox">
+  <div class="modalHead"><h3>积分归零</h3></div>
+  <div class="modalTip">你的积分首次归零，请选择处理方式：离开房间或再拿一次积分续命（每场仅一次续命机会）。</div>
+  <div id="reviveOptions" class="reviveOptions"></div>
+  <div class="modalTip">选择再拿一次积分后，需在限定局数内达到对应目标积分；未达到、挑战中积分归零或续命后再次归零，都会被移出本场并禁玩 30 分钟。</div>
+</div></div>
+
 <div id="rulesModal" class="modal hidden"><div class="modalBox">
-  <div class="modalHead"><h3>炸金花规则</h3><button class="ghost" data-close="rulesModal">关闭</button></div>
+  <div class="modalHead"><h3>xx工作台规则</h3><button class="ghost" data-close="rulesModal">关闭</button></div>
   <div id="rulesBody" class="rules"></div>
+</div></div>
+
+<div id="actionLogModal" class="modal hidden"><div class="modalBox">
+  <div class="modalHead"><h3 id="actionLogTitle">本局行动日志</h3><button class="ghost" data-close="actionLogModal">关闭</button></div>
+  <div id="actionLogList" class="actionLogList"></div>
 </div></div>
 
 <script>
@@ -419,11 +537,17 @@ const SU = ['♠','♥','♣','♦'];
 const PHASE = {waiting:'等待玩家', playing:'对局中', over:'结算'};
 const RAISE_LEVELS = [2,4,8,16,32];
 const RAISE_MAX = 10000;
+const DEFAULT_MODES = [
+  {id:'high', name:'高端局', initial:10000, base:50},
+  {id:'road', name:'路边一条', initial:1000, base:10},
+  {id:'item', name:'道具赛', initial:1000000, base:100}
+];
 
 let cid = sessionStorage.getItem('zjh_cid');
 if(!cid){ cid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('zjh_cid', cid); }
 let state = null, clockOffset = 0, chain = Promise.resolve();
 let curRoom = null, stickers = [];
+let currentMode = '', lastBanActive = false, reviveRenderedKey = '';
 let fxRound = null, fxSeen = false, fxPot = 0, fxLogs = 0, fxPhase = '', fxInit = false;
 let resultRevealAt = 0, resultTimer = 0;
 
@@ -431,7 +555,7 @@ $('nameInput').value = localStorage.getItem('zjh_name') || '';
 
 function toast(t){ const d=$('toast'); d.textContent=t; d.classList.add('show'); clearTimeout(d._t); d._t=setTimeout(()=>d.classList.remove('show'),2200); }
 function setHTML(el, html){ if(el._h !== html){ el._h = html; el.innerHTML = html; } }
-function show(id){ $('lobby').classList.toggle('hidden', id!=='lobby'); $('table').classList.toggle('hidden', id!=='table'); }
+function show(id){ $('lobby').classList.toggle('hidden', id!=='lobby'); $('table').classList.toggle('hidden', id!=='table'); $('modeScreen').classList.toggle('hidden', id!=='mode'); }
 const rankOf = c => (c>>2)+2;
 
 function cardHTML(c, cls, style){
@@ -604,10 +728,48 @@ async function uploadStickers(files){
   fetch('/api/stickers').then(r=>r.json()).then(j=>{ stickers=j.stickers||[]; renderEmoji(); }).catch(()=>{});
 }
 
-/* ---------- 大厅 ---------- */
+/* ---------- 模式选择与大厅 ---------- */
+function getModes(){ return (state && Array.isArray(state.modes) && state.modes.length) ? state.modes : DEFAULT_MODES; }
+function currentModeInfo(){ return getModes().find(m=>m.id===currentMode) || null; }
+function banRemaining(){
+  const until = (state && state.you && state.you.ban_until) || 0;
+  if(!until) return 0;
+  return Math.max(0, Math.ceil((until - (Date.now() + clockOffset)) / 1000));
+}
+function fmtBan(sec){ const m = Math.floor(sec/60), s = sec%60; return m + ' 分 ' + String(s).padStart(2,'0') + ' 秒'; }
+function banMinutes(){
+  const sec = (state && state.you && state.you.ban_sec) || 600;
+  return Math.max(1, Math.round(sec / 60));
+}
+function renderModeScreen(){
+  const modes = getModes();
+  const rem = banRemaining();
+  const banned = rem > 0;
+  lastBanActive = banned;
+  $('banBox').classList.toggle('hidden', !banned);
+  $('banBox').innerHTML = banned
+    ? `<b>已被移出本场</b><div>${banMinutes()} 分钟内无法再次进入炸金花模式，剩余 <span id="banCount">${fmtBan(rem)}</span></div>`
+    : '';
+  setHTML($('modeCards'), modes.map(m=>
+    `<button class="modeCard" type="button" data-mode="${esc(m.id)}"${banned?' disabled':''}>`+
+    `<span><span class="mn">${esc(m.name)}</span><span class="mi">初始积分 ${Number(m.initial).toLocaleString('zh-CN')} 分 · 底分 ${Number(m.base||1).toLocaleString('zh-CN')} 分</span></span>`+
+    `<span class="mp">${banned?'暂时不可进入':'进入 →'}</span></button>`).join(''));
+}
+$('modeCards').onclick = e=>{
+  const b = e.target.closest('button[data-mode]');
+  if(!b || b.disabled) return;
+  if(banRemaining() > 0){ toast(`${banMinutes()} 分钟内无法进入炸金花模式`); return; }
+  currentMode = b.dataset.mode;
+  render();
+};
+$('switchModeBtn').onclick = ()=>{ currentMode=''; render(); };
 function renderLobby(){
   const L = state.lobby;
-  setHTML($('roomList'), L.rooms.length ? L.rooms.map(r=>`<div class="room"><b>${esc(r.name)}</b><span>#${r.code} · ${r.count}/${r.max||10} 人 · ${PHASE[r.phase]||''}${r.round?' · 第 '+r.round+' 局':''}${r.names&&r.names.length?' · '+r.names.map(n=>esc(n)+'在此').join('、'):''}</span><button data-code="${r.code}"${r.count>=(r.max||10)?' disabled':''}>${r.count>=(r.max||10)?'已满':'加入'}</button></div>`).join('') : '<div class="room"><span>暂无房间，自己创建一个吧</span></div>');
+  const mode = currentModeInfo() || getModes()[0];
+  $('lobbyTitle').textContent = 'xx工作台 · ' + mode.name;
+  $('lobbyTip').textContent = `初始积分 ${Number(mode.initial).toLocaleString('zh-CN')} 分 · 底分 ${Number(mode.base||1).toLocaleString('zh-CN')} 分 · 2-10 人联机 · 看牌、跟注、加注、比牌、弃牌`;
+  const rooms = (L.rooms||[]).filter(r=>r.mode===currentMode || !r.mode);
+  setHTML($('roomList'), rooms.length ? rooms.map(r=>`<div class="room"><b>${esc(r.name)}</b><span>#${r.code} · ${r.count}/${r.max||10} 人 · ${PHASE[r.phase]||''}${r.round?' · 第 '+r.round+' 局':''}${r.names&&r.names.length?' · '+r.names.map(n=>esc(n)+'在此').join('、'):''}</span><button data-code="${r.code}"${r.count>=(r.max||10)?' disabled':''}>${r.count>=(r.max||10)?'已满':'加入'}</button></div>`).join('') : '<div class="room"><span>该模式暂无房间，自己创建一个吧</span></div>');
   $('connTip').textContent = '已连接 · 房间号发给朋友即可入座';
 }
 $('roomList').onclick = e=>{ const b=e.target.closest('button'); if(b && !b.disabled) join(b.dataset.code); };
@@ -621,40 +783,28 @@ $('joinCodeBtn').onclick = ()=>{ const c=$('codeInput').value.trim(); if(c) join
 $('createBtn').onclick = ()=>{
   const name=$('nameInput').value.trim();
   if(!name){ toast('先填个昵称'); $('nameInput').focus(); return; }
+  if(!currentMode){ toast('请先选择模式'); currentMode=''; render(); return; }
   localStorage.setItem('zjh_name', name);
-  post('zjh_create',{name, room_name:$('newRoomName').value.trim()});
+  post('zjh_create',{name, room_name:$('newRoomName').value.trim(), mode:currentMode});
 };
+setInterval(()=>{
+  if(!state || state.room || currentMode) return;
+  const rem = banRemaining();
+  const active = rem > 0;
+  if(active && $('banCount')) $('banCount').textContent = fmtBan(rem);
+  if(active !== lastBanActive) renderModeScreen();
+}, 1000);
 
 /* ---------- 牌桌 ---------- */
-function lastInfo(s, r){
-  const l = s.last; if(!l) return {text:'', cls:''};
-  if(l.type==='look') return {text:'已看牌', cls:'act-look'};
-  if(l.type==='call') return {text:(l.seen ? '跟注 ' : '暗跟 ') + l.amount + ' 分', cls:'act-bet'};
-  if(l.type==='raise') return {text:(l.seen ? '加注到 ' : '暗加到 ') + l.stake + '（下注 ' + l.amount + ' 分）', cls:'act-bet'};
-  if(l.type==='fold') return {text:l.text || '弃牌', cls:'act-fold'};
-  if(l.type==='out') return {text:l.text || '比牌输', cls:'act-out'};
-  if(l.type==='compare'){
-    const o = l.seat===s.seat ? l.target : (l.target===s.seat ? l.seat : -1);
-    const who = o>=0 && r.seats[o] && !r.seats[o].empty ? r.seats[o].name : '对手';
-    const win = l.winner===s.seat;
-    const isDark = l.dark && l.seat===s.seat;
-    return {
-      text: (l.seat===s.seat ? ((isDark ? '暗开 ' : '与 ') + who + ' 比牌 ') : ('被 ' + who + ' 比牌 ')) + (win ? '胜' : '负'),
-      cls: win ? 'act-win' : 'act-lose'
-    };
-  }
-  return {text:'', cls:''};
-}
-function lastText(s, r){ return lastInfo(s, r).text; }
 function seatHTML(s, r, idx){
-  const cd = `<div class="cd" id="cd${idx}"></div>`;
-  if(!s || s.empty) return `<div class="nm" style="opacity:.6">空座位</div><div class="sc">等待玩家加入…</div>${cd}<div class="act"></div>`;
+  if(!s || s.empty) return `<div class="nm" style="opacity:.6">空座位</div>`;
   const isTurn = r.phase==='playing' && s.alive && r.turn===s.seat;
   const isOut = r.phase==='playing' && !s.alive && s.last && s.last.type==='out';
-  const act = lastInfo(s, r);
   const tags =
     (isTurn?'<i class="tag turn">行动中</i>':'') +
-    (s.bot?'<i class="tag bot">电脑</i>':'') +
+    (s.bot?'<i class="tag bot">电脑</i>'+(s.bot_mode_name?`<i class="tag bmode ${esc(s.bot_mode)}">${esc(s.bot_mode_name)}</i>`:''):'') +
+    (s.revive_pending?'<i class="tag pending">待选择</i>':'') +
+    (s.revive_challenge?`<i class="tag revive" title="目标 ${esc(s.revive_challenge.target)} 分，剩余 ${esc(s.revive_challenge.hands_left)} 局">续命中</i>`:'') +
     (!s.bot&&s.gone?'<i class="tag off">已离开</i>':'') +
     (!s.bot&&!s.gone&&s.manual_auto?'<i class="tag bot">托管</i>':'') +
     (!s.bot&&!s.gone&&!s.online&&!s.manual_auto?'<i class="tag off">离线</i>':'') +
@@ -662,10 +812,10 @@ function seatHTML(s, r, idx){
     (r.phase==='playing' && s.alive && s.seen ? '<i class="tag seen">已看牌</i>' : '') +
     (r.phase==='playing' && s.alive && !s.seen ? '<i class="tag dark">未看牌</i>' : '') +
     (r.phase==='over' && (s.again||s.bot) ? '<i class="tag ok">已准备</i>' : '');
-  const rm = s.bot && (r.phase==='waiting'||r.phase==='over') ? `<button class="ghost" data-act="rmbot" data-seat="${s.seat}">移除</button>` : '';
-  const status = s.alive ? '' : (r.phase==='playing' ? (isOut ? ' · 比牌出局' : ' · 已弃牌') : '');
+  const rm = s.bot && (r.phase==='waiting'||r.phase==='over') ? `<button class="ghost" data-act="rmbot" data-seat="${s.seat}" style="min-height:26px;padding:0 8px;font-size:11px">移除</button>` : '';
+  const status = r.phase==='playing' && !s.alive ? (isOut ? ' · 比牌出局' : ' · 已弃牌') : '';
   return `<div class="nm">${esc(s.name)}${tags}</div>`+
-    `<div class="sc">积分 ${s.score}${status}</div>${cd}<div class="act ${act.cls}">${esc(act.text)}</div>`+
+    `<div class="sc">积分 ${s.score}${status}</div>`+
     (rm ? `<div>${rm}</div>` : '');
 }
 function seatWrapClass(s, r, extra){
@@ -675,23 +825,59 @@ function seatWrapClass(s, r, extra){
   if(r.phase==='over' && r.result && s && !s.empty && r.result.winner===s.seat) c += ' winner';
   return c;
 }
-let lastGameLogKey = '', lastGameLogLen = 0;
-function renderGameLog(r){
-  const el = $('centerSub'); if(!el) return;
+function layoutOthers(others, r){
+  const n = others.length;
+  if(!n) return '<div id="othersEmpty">等待其他玩家加入（最多 10 人）</div>';
+  const narrow = window.matchMedia('(max-width:700px)').matches;
+  const rx = narrow ? 36 : 42, ry = narrow ? 38 : 39;
+  const step = 360 / (n + 1);
+  return others.map((s, i) => {
+    const ang = (90 + step * (i + 1)) * Math.PI / 180;
+    const x = 50 + rx * Math.cos(ang), y = 50 + ry * Math.sin(ang);
+    return `<div class="${seatWrapClass(s, r)}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%">${seatHTML(s, r, s.seat)}</div>`;
+  }).join('');
+}
+let lastCompareId = '', compareTimer = 0, compareHideTimer = 0;
+function showCompareFx(ev, r){
+  if(!ev) return;
+  const fx = $('compareFx');
+  const ls = r.seats[ev.initiator], rs = r.seats[ev.target];
+  const leftName = ls && !ls.empty ? ls.name : ev.winner_name;
+  const rightName = rs && !rs.empty ? rs.name : ev.loser_name;
+  const leftWin = ev.winner === ev.initiator;
+  clearTimeout(compareTimer); clearTimeout(compareHideTimer);
+  fx.innerHTML =
+    `<div class="cmpTitle">${ev.dark ? '暗开比牌' : '比牌对决'}</div>`+
+    `<div class="cmpStage">`+
+      `<div class="cmpSlot cmpLeft"><div class="cmpCard ${leftWin?'win':'lose'}"><span class="cmpWho">${esc(leftName)}</span><span class="cmpBadge">${leftWin?'胜出':'出局'}</span></div></div>`+
+      `<div class="cmpVs">VS</div>`+
+      `<div class="cmpSlot cmpRight"><div class="cmpCard ${leftWin?'lose':'win'}"><span class="cmpWho">${esc(rightName)}</span><span class="cmpBadge">${leftWin?'出局':'胜出'}</span></div></div>`+
+    `</div>`+
+    `<div class="cmpResult">${esc(ev.winner_name)} 胜出 · ${esc(ev.loser_name)} 出局</div>`;
+  fx.classList.remove('show');
+  fx.classList.remove('hidden');
+  void fx.offsetWidth;
+  requestAnimationFrame(()=> fx.classList.add('show'));
+  compareTimer = setTimeout(()=>{
+    fx.classList.remove('show');
+    compareHideTimer = setTimeout(()=> fx.classList.add('hidden'), 220);
+  }, 2400);
+}
+let actionLogKey = '', handHidden = false, handRoundKey = '';
+function renderActionLog(r, forceBottom){
+  const modal = $('actionLogModal'); if(!modal || modal.classList.contains('hidden')) return;
+  const el = $('actionLogList'); if(!el) return;
   const lines = (r && r.log) || [];
-  const key = 'log:' + lines.join('\n');
-  if(key === lastGameLogKey) return;
-  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 28;
-  const oldTop = el.scrollTop;
-  const reset = lines.length < lastGameLogLen;
-  lastGameLogKey = key; lastGameLogLen = lines.length;
+  const key = 'full:' + lines.join('\n');
+  if(!forceBottom && key === actionLogKey) return;
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  actionLogKey = key;
+  $('actionLogTitle').textContent = `本局行动日志（${lines.length} 条）`;
   el.innerHTML = lines.length
     ? lines.map(t=>`<div class="glLine">${esc(t)}</div>`).join('')
-    : '<div class="glLine">暂无记录</div>';
-  if(reset || atBottom || oldTop === 0) el.scrollTop = el.scrollHeight;
-  else el.scrollTop = oldTop;
+    : '<div class="empty">暂无行动记录</div>';
+  if(forceBottom || atBottom) el.scrollTop = el.scrollHeight;
 }
-
 /* 状态变化驱动特效：新一局发牌、看牌翻面、比牌、底池进账、结算演出 */
 function fxOnState(r, me){
   const logs = r.log || [];
@@ -731,8 +917,15 @@ function fxOnState(r, me){
 function render(){
   if(!state) return;
   if(!state.room){
-    if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; $('centerSub').innerHTML=''; lastGameLogKey=''; lastGameLogLen=0; $('emojiPanel').classList.add('hidden'); }
-    show('lobby'); renderLobby(); $('result').classList.add('hidden'); return;
+    if(curRoom){ curRoom=null; $('chatLog').innerHTML=''; lastCompareId=''; clearTimeout(compareTimer); clearTimeout(compareHideTimer); $('compareFx').classList.add('hidden'); $('compareFx').classList.remove('show'); $('emojiPanel').classList.add('hidden'); if($('actionLogModal')) $('actionLogModal').classList.add('hidden'); if($('compareModal')) $('compareModal').classList.add('hidden'); if($('reviveModal')) $('reviveModal').classList.add('hidden'); reviveRenderedKey=''; actionLogKey=''; handHidden=false; handRoundKey=''; }
+    $('result').classList.add('hidden');
+    if(banRemaining() > 0) currentMode = '';
+    if(!currentMode){ show('mode'); renderModeScreen(); }
+    else { show('lobby'); renderLobby(); }
+    return;
+  }
+  if(curRoom && curRoom !== state.room.code){
+    lastCompareId=''; $('compareFx').classList.add('hidden'); $('compareFx').classList.remove('show'); handHidden=false; handRoundKey='';
   }
   curRoom = state.room.code;
   show('table');
@@ -741,22 +934,21 @@ function render(){
   const seats = r.seats;
   const occ = r.occupied != null ? r.occupied : seats.filter(s=>s&&!s.empty).length;
   const maxP = r.max_players || seats.length;
-  $('roomInfo').textContent = `${r.name} #${r.code} · ${occ}/${maxP} 人 · 第 ${r.round} 局 · ${PHASE[r.phase]||''}`;
+  $('roomInfo').textContent = `${r.name} #${r.code}${r.mode_name?' · '+r.mode_name:''}${r.base?' · 底分 '+r.base:''} · ${occ}/${maxP} 人 · 第 ${r.round} 局 · ${PHASE[r.phase]||''}`;
   $('gameInfo').textContent = r.phase==='playing'
-    ? `第 ${r.round_no||1} 轮 · 底池 ${r.pot} 分 · 当前暗注 ${r.stake} 分（暗跟 ${r.stake} / 明跟 ${r.stake*2}）`
+    ? `第 ${r.round_no||1} 轮 · 底池 ${r.pot} 分 · 当前暗注 ${r.stake} 分（暗跟 ${r.stake} / 明跟 ${r.stake*2}）` + (seats[me] && !seats[me].empty ? ` · 你可下注 ${seats[me].chips_left != null ? seats[me].chips_left : seats[me].score} 分` : '')
     : (r.phase==='over' && r.result ? `底池 ${r.result.pot} 分` : '');
+  const myCh = state.you && state.you.revive_challenge;
+  if(myCh) $('gameInfo').textContent = ($('gameInfo').textContent ? $('gameInfo').textContent + ' · ' : '') + `续命挑战：目标 ${myCh.target} 分，剩余 ${myCh.hands_left} 局`;
   const others = seats.filter(s=>s && !s.empty && s.seat!==me);
-  setHTML($('others'), others.length
-    ? others.map(s=>`<div class="${seatWrapClass(s, r)}">${seatHTML(s, r, s.seat)}</div>`).join('')
-    : '<div id="othersEmpty">等待其他玩家加入（最多 10 人）</div>');
-  setHTML($('meInfo'), seatHTML(seats[me], r, me).replace(/<div class="cd"[\s\S]*<\/div>$/,''));
+  setHTML($('others'), layoutOthers(others, r));
   $('me').className = seatWrapClass(seats[me], r, 'me');
 
   // 中央信息
-  let msg = '', sub = '';
+  let msg = '';
   if(r.phase==='waiting'){
     msg = `等待玩家入座（${occ}/${maxP}）`;
-    if(r.start_in) sub = Math.ceil(r.start_in/1000) + ' 秒后发牌';
+    if(r.start_in) msg += ` · ${Math.ceil(r.start_in/1000)} 秒后发牌`;
   } else if(r.phase==='playing'){
     const cur = seats[r.turn];
     if(r.turn===me){
@@ -764,11 +956,8 @@ function render(){
     } else {
       msg = cur && !cur.empty ? `等待 ${cur.name} 行动` : '';
     }
-    const logs = (r.log||[]).slice(-3).join('\n');
-    sub = logs;
   } else {
     msg = '本局结束';
-    sub = r.result ? r.result.reason : '';
   }
   setHTML($('centerMsg'), msg);
   // 牌型徽标：看牌时短暂弹出自己的牌型；结算时显示赢家牌型
@@ -783,16 +972,19 @@ function render(){
     setHTML($('centerCards'), '');
     $('centerCards').classList.remove('gold');
   }
-  if(r.phase==='playing'){
-    renderGameLog(r);
-  } else {
-    lastGameLogKey = ''; lastGameLogLen = 0;
-    setHTML($('centerSub'), sub);
-  }
+  renderActionLog(r, false);
 
-  // 自己的手牌：未看牌显示牌背
-  const reveal = r.phase==='over' || r.seen;
+  // 自己的手牌：未看牌显示牌背，看牌后可用眼睛按钮盖住
+  if(r.phase==='playing'){
+    const hk = String(r.round_no || 0);
+    if(hk !== handRoundKey){ handRoundKey = hk; handHidden = false; }
+  } else {
+    handHidden = false; handRoundKey = '';
+  }
   const hand = (r.hand||[]).slice().sort((a,b)=> rankOf(b)-rankOf(a) || (a%4)-(b%4));
+  const canCover = r.phase==='playing' && r.seen && hand.length > 0;
+  const covered = canCover && handHidden;
+  const reveal = r.phase==='over' || (r.seen && !covered);
   if(r.phase==='waiting' || !hand.length) setHTML($('hand'), '');
   else if(!reveal) setHTML($('hand'), backHTML()+backHTML()+backHTML());
   else setHTML($('hand'), cardsHTML(hand));
@@ -802,10 +994,27 @@ function render(){
     fxLook();
     flashType('👀 ' + (String(r.hand_text||'').split(' ')[0] || '看牌'), 2800);
   }
-  if(r.seen && r.hand_text) setHTML($('meInfo'), $('meInfo').innerHTML + `<div class="sc">牌型：${esc(r.hand_text)}</div>`);
+  const meBase = seatHTML(seats[me], r, me);
+  setHTML($('meInfo'), meBase + (r.seen && r.hand_text && !covered ? `<div class="sc">牌型：${esc(r.hand_text)}</div>` : ''));
+  const pb = $('peekBtn');
+  pb.classList.toggle('hidden', !canCover);
+  pb.classList.toggle('covered', covered);
+  pb.setAttribute('aria-pressed', covered ? 'true' : 'false');
+  const peekTip = covered ? '显示手牌' : '盖住手牌';
+  pb.title = peekTip; pb.setAttribute('aria-label', peekTip);
 
+  if(r.phase!=='playing' || r.turn!==r.you_seat){
+    if($('compareModal')) $('compareModal').classList.add('hidden');
+  }
   renderActions(r, me);
   renderResult(r, me);
+  renderRevive();
+  if(r.compare_event && r.compare_event.id !== lastCompareId){
+    lastCompareId = r.compare_event.id;
+    showCompareFx(r.compare_event, r);
+  } else if(!r.compare_event && lastCompareId){
+    lastCompareId = '';
+  }
   tick();
 }
 
@@ -817,8 +1026,8 @@ function autoBtnHTML(r, me){
 function callCost(r, s){
   return s && s.seen ? r.stake * 2 : r.stake;
 }
-function nextRaise(stake){
-  for(const v of RAISE_LEVELS) if(v>stake) return v;
+function nextRaise(stake, base=1){
+  for(const v of RAISE_LEVELS) if(v*base>stake) return v*base;
   return null;
 }
 function renderActions(r, me){
@@ -827,6 +1036,9 @@ function renderActions(r, me){
   const occ = r.seats.filter(x=>x && !x.empty).length;
   const maxP = r.max_players || r.seats.length;
   const tg = autoBtnHTML(r, me);
+  const pending = !!(state.you && state.you.revive_pending);
+  const chips = s && !s.empty ? (s.chips_left != null ? s.chips_left : s.score) : 0;
+  const maxRaise = r.raise_max != null ? r.raise_max : (s && !s.empty ? (s.seen ? Math.floor(chips/2) : chips) : 0);
   let h = '';
   if(r.phase==='waiting'){
     h = `<button data-act="addbot"${occ<maxP?'':' disabled'}>添加电脑</button>`+
@@ -834,16 +1046,21 @@ function renderActions(r, me){
         tg + `<button class="ghost" data-act="leave">离开房间</button>`;
   } else if(r.phase==='playing'){
     if(mine && s){
+      const call = callCost(r,s);
+      const callOK = chips >= call;
       if(!s.seen) h += `<button class="warn" data-act="look">看牌</button>`;
-      h += `<button data-act="call"${mine?'':' disabled'}>${s.seen?'跟注':'暗跟'} ${callCost(r,s)} 分</button>`;
-      if(r.stake < (r.raise_max || RAISE_MAX)) h += `<button data-act="raiseOpen"${mine?'':' disabled'}>加注…</button>`;
-      const canDarkOpen = (r.round_no || 1) >= 3;
-      if(s.seen || canDarkOpen){
-        for(const o of r.seats){
-          if(o && !o.empty && o.seat!==me && o.alive){
-            h += `<button class="warn" data-act="compare" data-target="${o.seat}"${mine?'':' disabled'}>${s.seen?'比牌':'暗开'} ${esc(o.name)}（${r.stake*2} 分）</button>`;
-          }
-        }
+      h += `<button data-act="call"${callOK?'':' disabled'}${callOK?'':` title="下注不能超过自己已有积分（可用 ${chips} 分）"`}>${s.seen?'跟注':'暗跟'} ${call} 分${callOK?'':'（积分不足）'}</button>`;
+      if(maxRaise > r.stake) h += `<button data-act="raiseOpen">加注…</button>`;
+      else h += `<button class="ghost" disabled title="剩余积分不足以继续加注">加注…</button>`;
+      if(s.seen || (r.round_no || 1) >= 3){
+        const aliveN = r.seats.filter(o=>o && !o.empty && o.alive).length;
+        const cmpTargets = r.seats.filter(o=>o && !o.empty && o.alive && o.seat!==me && (o.seen || aliveN<=2));
+        const cmpCost = r.stake * 2;
+        const cmpOK = chips >= cmpCost;
+        let cmpTip = '';
+        if(!cmpTargets.length) cmpTip = ' title="其他未弃牌玩家均未看牌，未弃牌只剩两人时才可开暗牌"';
+        else if(!cmpOK) cmpTip = ` title="下注不能超过自己已有积分（可用 ${chips} 分，本次比牌需 ${cmpCost} 分）"`;
+        h += `<button class="warn" data-act="compareOpen"${mine && cmpTargets.length && cmpOK?'':' disabled'}${cmpTip}>${s.seen?'比牌…':'暗开…'}</button>`;
       } else if(mine){
         h += `<button class="ghost" disabled>暗开需第三轮</button>`;
       }
@@ -851,16 +1068,17 @@ function renderActions(r, me){
     }
     h += tg + `<button class="ghost" data-act="leave">离开房间</button>`;
   } else {
-    h = `<button data-act="again"${s&&s.again?' disabled':''}>${s&&s.again?'已准备':'再来一局'}</button>`+
+    h = `<button data-act="again"${(s&&s.again)||pending?' disabled':''}>${pending?'请先选择':(s&&s.again?'已准备':'再来一局')}</button>`+
         (occ<maxP?'<button class="ghost" data-act="addbot">添加电脑</button>':'')+
         tg + `<button class="ghost" data-act="leave">离开房间</button>`;
   }
   setHTML($('actions'), h);
 }
 
+let resultTab = 'hands', resultShown = false;
 function renderResult(r, me){
   const box = $('result');
-  if(r.phase!=='over' || !r.result){ box.classList.add('hidden'); return; }
+  if(r.phase!=='over' || !r.result){ box.classList.add('hidden'); resultShown=false; resultTab='hands'; return; }
   // 结算演出（亮牌 + 金光 + 撒花）结束后再弹出结算面板
   if(Date.now() < resultRevealAt){
     box.classList.add('hidden');
@@ -868,28 +1086,40 @@ function renderResult(r, me){
     resultTimer = setTimeout(()=>{ const s = state && state.room; if(s) renderResult(s, s.you_seat); }, resultRevealAt - Date.now() + 30);
     return;
   }
+  if(!resultShown){ resultShown=true; resultTab='hands'; }
   const res = r.result;
   const iWin = res.winner===me;
+  const pending = !!(state.you && state.you.revive_pending);
   const occupied = r.seats.filter(s=>s && !s.empty);
   const maxP = r.max_players || r.seats.length;
   const rows = occupied.map(s=>{
     const i = s.seat;
     const d = res.deltas[i] || 0;
     const rm = s.bot ? `<button class="ghost" data-act="rmbot" data-seat="${i}" style="min-height:30px;padding:0 8px;font-size:12px">移除</button>` : '';
-    return `<tr><td>${esc(s.name)}${i===res.winner?' 🏆':''}${rm}</td><td class="${d>=0?'plus':'minus'}">${d>=0?'+':''}${d}</td><td style="text-align:right">${s.score}</td></tr>`;
+    return `<tr><td>${esc(s.name)}${s.bot&&s.bot_mode_name?` <i class="tag bmode ${esc(s.bot_mode)}">${esc(s.bot_mode_name)}</i>`:''}${i===res.winner?' 🏆':''}${rm}</td><td class="${d>=0?'plus':'minus'}">${d>=0?'+':''}${d}</td><td style="text-align:right">${s.score}</td></tr>`;
   }).join('');
-  const handsHTML = occupied.map(s=>{
+  const handOrder = occupied.slice().sort((a,b)=>(b.seat===res.winner)-(a.seat===res.winner) || a.seat-b.seat);
+  const handsHTML = handOrder.map(s=>{
     const i = s.seat;
     const h = (res.hands||[])[i];
     if(!h || !h.length) return '';
-    return `<div class="resHand"><div class="resWho">${esc(s.name)}${i===res.winner?'（赢家）':''} · ${esc((res.types||[])[i]||'')}</div><div class="resCards">${cardsHTML(h)}</div></div>`;
+    const win = i===res.winner;
+    return `<div class="resHand${win?' winnerCard':''}"><div class="resWho"><span>${esc(s.name)}${win?' 🏆':''}</span><span class="resType">${esc((res.types||[])[i]||'')}</span></div><div class="resCards">${cardsHTML(h)}</div></div>`;
   }).join('');
-  setHTML($('resultBox'),
-    `<h3 class="${iWin?'win':'lose'}">${iWin?'你赢了':'你输了'} · ${esc((r.seats[res.winner]||{}).name||'')} 获胜</h3>`+
-    `<div class="reason">${esc(res.reason)} · 底池 ${res.pot} 分</div>`+
-    `<table>${rows}</table>`+
-    handsHTML+
-    `<div class="btns"><button data-act="again"${r.seats[me]&&r.seats[me].again?' disabled':''}>${r.seats[me]&&r.seats[me].again?'已准备':'再来一局'}</button>${occupied.length<maxP?'<button class="ghost" data-act="addbot">添加电脑</button>':''}${autoBtnHTML(r, me)}<button class="ghost" data-act="leave">离开房间</button></div>`);
+  const head = `<h3 class="${iWin?'win':'lose'}">${iWin?'你赢了':'你输了'} · ${esc((r.seats[res.winner]||{}).name||'')} 获胜</h3>`+
+    `<div class="reason">${esc(res.reason)} · 底池 ${res.pot} 分</div>`;
+  const tabs = `<div class="resTabs">`+
+    `<button type="button" class="${resultTab==='hands'?'active':''}" data-res-tab="hands">牌型展示</button>`+
+    `<button type="button" class="${resultTab==='score'?'active':''}" data-res-tab="score">积分统计</button>`+
+    `</div>`;
+  if(resultTab==='hands'){
+    setHTML($('resultBox'), head + tabs + `<div class="handsGrid">${handsHTML || '<div class="modalTip">本局无手牌记录</div>'}</div>`);
+  } else {
+    setHTML($('resultBox'),
+      head + tabs +
+      `<table>${rows}</table>`+
+      `<div class="btns"><button data-act="again"${(r.seats[me]&&r.seats[me].again)||pending?' disabled':''}>${pending?'请先选择':(r.seats[me]&&r.seats[me].again?'已准备':'再来一局')}</button>${occupied.length<maxP?'<button class="ghost" data-act="addbot">添加电脑</button>':''}${autoBtnHTML(r, me)}<button class="ghost" data-res-log="1">行动日志</button><button class="ghost" data-act="leave">离开房间</button></div>`);
+  }
   box.classList.remove('hidden');
 }
 
@@ -899,6 +1129,10 @@ $('hand').onclick = ()=>{
     post('zjh_look');
   }
 };
+$('peekBtn').onclick = ()=>{
+  handHidden = !handHidden;
+  if(state && state.room) render();
+};
 function raiseCost(r, s, v){
   return s && s.seen ? v * 2 : v;
 }
@@ -906,57 +1140,127 @@ function openRaiseModal(){
   const r = state && state.room; if(!r || r.phase!=='playing') return;
   const s = r.seats[r.you_seat];
   if(!s || s.empty || r.turn!==r.you_seat || !s.alive || s.folded) return;
-  const maxRaise = r.raise_max || RAISE_MAX;
+  const chips = s.chips_left != null ? s.chips_left : s.score;
+  const maxRaise = r.raise_max != null ? r.raise_max : (s.seen ? Math.floor(chips/2) : chips);
+  if(maxRaise <= r.stake){ toast(`剩余积分 ${chips} 分，无法继续加注`); return; }
   const levels = (r.raise_levels || RAISE_LEVELS).filter(v => v > r.stake && v <= maxRaise);
   $('raiseTitle').textContent = s.seen ? '加注' : '暗加（未看牌）';
   $('raiseSubmitBtn').textContent = s.seen ? '确认加注' : '确认暗加';
-  $('raiseInfo').textContent = `当前暗注 ${r.stake} 分 · 最高 ${maxRaise} 分 · 暗跟 ${r.stake} / 明跟 ${r.stake*2}` + (s.seen ? '' : ' · 未看牌按暗注价下注');
+  $('raiseInfo').textContent = `当前暗注 ${r.stake} 分 · 最多可加到 ${maxRaise} 分（受剩余积分 ${chips} 分限制） · 暗跟 ${r.stake} / 明跟 ${r.stake*2}` + (s.seen ? '' : ' · 未看牌按暗注价下注');
   setHTML($('raisePresets'), levels.map(v =>
     `<button data-stake="${v}">${s.seen?'加到':'暗加到'} ${v} 分（下注 ${raiseCost(r,s,v)} 分）</button>`).join('') ||
     '<span class="modalTip">已没有更高的预设档位，可直接输入自定义加注额</span>');
   const inp = $('raiseInput');
   inp.min = r.stake + 1; inp.max = maxRaise; inp.value = '';
   inp.placeholder = `自定义 ${r.stake+1}-${maxRaise}`;
-  $('raiseHint').textContent = `加注额需为 ${r.stake+1}-${maxRaise} 之间的整数（代表新暗注档位）；暗跟按该档位，明跟按该档位 × 2。`;
+  $('raiseHint').textContent = `加注额需为 ${r.stake+1}-${maxRaise} 之间的整数（代表新暗注档位）；暗跟按该档位，明跟按该档位 × 2，本次下注不能超过你的剩余积分 ${chips} 分。`;
   $('raiseModal').classList.remove('hidden');
 }
 function submitRaise(v){
   const r = state && state.room;
   if(!r || r.phase!=='playing'){ $('raiseModal').classList.add('hidden'); return; }
-  const maxRaise = r.raise_max || RAISE_MAX;
+  const s = r.seats[r.you_seat];
+  const chips = s && !s.empty ? (s.chips_left != null ? s.chips_left : s.score) : 0;
+  const maxRaise = r.raise_max != null ? r.raise_max : (s && s.seen ? Math.floor(chips/2) : chips);
   if(!Number.isInteger(v) || v <= r.stake || v > maxRaise){
-    toast(`加注额需为 ${r.stake+1}-${maxRaise} 的整数`); return;
+    if(v > maxRaise) toast(`下注不能超过自己已有积分（最多可加到 ${maxRaise} 分）`);
+    else toast(`加注额需为 ${r.stake+1}-${maxRaise} 的整数`);
+    return;
   }
   post('zjh_raise', {stake:v}).then(j => { if(j && j.ok) $('raiseModal').classList.add('hidden'); });
 }
+function openCompareModal(){
+  const r = state && state.room; if(!r || r.phase!=='playing') return;
+  const me = r.you_seat;
+  const s = r.seats[me];
+  if(!s || s.empty || r.turn!==me || !s.alive || s.folded) return;
+  const aliveN = r.seats.filter(o=>o && !o.empty && o.alive).length;
+  const targets = r.seats.filter(o=>o && !o.empty && o.alive && o.seat!==me && (o.seen || aliveN<=2));
+  const cost = r.stake * 2;
+  const chips = s.chips_left != null ? s.chips_left : s.score;
+  if(cost > chips){ toast(`下注不能超过自己已有积分（剩余 ${chips} 分，本次比牌需 ${cost} 分）`); return; }
+  $('compareTitle').textContent = s.seen ? '比牌' : '暗开（未看牌）';
+  $('compareInfo').textContent = `支付 ${cost} 分（剩余积分 ${chips} 分） · 当前暗注 ${r.stake} 分 · ` +
+    (aliveN<=2 ? '未弃牌只剩两人，可以开暗牌' : '只能与已看牌玩家比牌，不能开暗牌');
+  setHTML($('compareTargets'), targets.map(o=>
+    `<button data-target="${o.seat}">${s.seen?'比牌':'暗开'} ${esc(o.name)}${o.seen?'':'（暗牌）'}（${cost} 分）</button>`).join('') ||
+    '<span class="modalTip">当前没有可比牌对象：其他未弃牌玩家都还没看牌，只剩两人时才可开暗牌</span>');
+  $('compareHint').textContent = s.seen
+    ? '选择比牌对象；比牌支付当前暗注 × 2，不能超过自己的剩余积分，牌型相同时发起方判负。'
+    : '未看牌暗开需从第 3 轮开始；暗开后胜者保持暗牌状态，输家出局。';
+  $('compareModal').classList.remove('hidden');
+}
+function renderRevive(){
+  const modal = $('reviveModal');
+  if(!modal) return;
+  const pending = !!(state && state.room && state.you && state.you.revive_pending);
+  modal.classList.toggle('hidden', !pending);
+  if(!pending){ reviveRenderedKey=''; return; }
+  const opts = state.you.revive_options || [];
+  const key = JSON.stringify(opts);
+  if(key === reviveRenderedKey) return;
+  reviveRenderedKey = key;
+  setHTML($('reviveOptions'), opts.map(o=>{
+    const isLeave = o.id === 'leave';
+    const cls = isLeave ? ' class="leave"' : '';
+    const title = isLeave ? esc(o.name) : `${esc(o.name)} · 领取 ${Number(o.grant).toLocaleString('zh-CN')} 分`;
+    const desc = isLeave ? '移出本场并禁玩 10 分钟' : `${o.hands} 局内达到 ${Number(o.target).toLocaleString('zh-CN')} 分，否则移出并禁玩 30 分钟`;
+    return `<button type="button" data-choice="${esc(o.id)}"${cls}><span class="rvN">${title}</span><span class="rvD">${desc}</span></button>`;
+  }).join(''));
+}
+$('reviveOptions').onclick = e=>{
+  const b = e.target.closest('button[data-choice]'); if(!b) return;
+  const choice = b.dataset.choice;
+  if(choice==='leave' && !confirm('确定离开房间？将禁玩 10 分钟。')) return;
+  post('zjh_revive', {choice});
+};
 function openRulesModal(){
   const r = state && state.room;
-  const maxRaise = (r && r.raise_max) || RAISE_MAX;
-  const levels = ((r && r.raise_levels) || RAISE_LEVELS).join('、');
+  const curMode = currentModeInfo();
+  const base = (r && r.base) || (curMode && curMode.base) || 1;
+  const levelsList = (r && r.raise_levels) || RAISE_LEVELS.map(v => v * base);
+  const levels = levelsList.join('、');
+  const exLevel = levelsList[0] || base * 2;
   $('rulesBody').innerHTML =
     `<ul>`+
-    `<li><b>人数与开局</b>：2-10 人，每人每局自动交底注 1 分；房内至少 2 人后可点「开始游戏」，满 10 人自动开局。</li>`+
+    `<li><b>人数与开局</b>：2-10 人，每人每局自动交底注 ${base} 分（底分 = 本场底注，所有下注档位按底分计算）；房内至少 2 人后可点「开始游戏」，满 10 人自动开局。</li>`+
     `<li><b>牌型大小</b>（由大到小）：豹子 &gt; 同花顺 &gt; 同花 &gt; 顺子 &gt; 对子 &gt; 散牌；A-2-3 是最小顺子/同花顺。同牌型先比点数，再比花色 ♠ &gt; ♥ &gt; ♣ &gt; ♦。</li>`+
     `<li><b>看牌</b>：未看牌时按暗注下注；看牌后按明注下注，明注 = 当前暗注 × 2。看牌不消耗行动次数。牌桌会标记「已看牌 / 未看牌」。</li>`+
-    `<li><b>跟注</b>：暗跟支付当前暗注，明跟支付当前暗注 × 2，继续游戏。</li>`+
-    `<li><b>加注</b>：提高当前暗注档位，可选预设档位（${levels}）或输入自定义金额；必须高于当前暗注，最高 ${maxRaise} 分（明注最高 ${maxRaise*2} 分）。未看牌也可以暗加，暗加同样抬高当前暗注：例如暗加到 2 分后，暗跟最低 2 分、明跟最低 4 分；看牌后加注到 2 分则需支付 4 分。</li>`+
-    `<li><b>比牌 / 暗开</b>：看牌后随时可以比牌；未看牌也可以「暗开」别人，但必须从第 3 轮开始（前两轮不能暗开）。比牌或暗开支付当前暗注 × 2；暗开后胜者保持暗牌状态，输家出局；牌型完全相同时，发起比牌者判负。</li>`+
+    `<li><b>跟注</b>：暗跟支付当前暗注，明跟支付当前暗注 × 2，继续游戏；支付额不能超过自己当前已有的剩余积分（积分不足时无法跟注）。</li>`+
+    `<li><b>加注</b>：提高当前暗注档位，可选预设档位（${levels}）或输入任意自定义金额；必须高于当前暗注。下注上限不能超过自己已有的剩余积分：暗牌加注到 X 分需支付 X 分（X ≤ 剩余积分），看牌后加注到 X 分需支付 X × 2 分（X × 2 ≤ 剩余积分），没有其他固定上限。例如暗加到 ${exLevel} 分后，暗跟最低 ${exLevel} 分、明跟最低 ${exLevel*2} 分；看牌后加注到 ${exLevel} 分则需支付 ${exLevel*2} 分。</li>`+
+    `<li><b>比牌 / 暗开</b>：看牌后可与已看牌玩家比牌；暗牌不能作为被动方（任何人不能开暗牌），只有在未弃牌玩家只剩两人时才可开暗牌。未看牌主动暗开需从第 3 轮开始（前两轮不能暗开）。比牌或暗开支付当前暗注 × 2，同样不能超过自己的剩余积分；暗开后胜者保持暗牌状态，输家出局；牌型完全相同时，发起比牌者判负。</li>`+
     `<li><b>弃牌</b>：放弃本局，已下注不退。</li>`+
     `<li><b>结算</b>：只剩 1 名未弃牌玩家时，该玩家赢走全部底池；轮数不设上限，可一直跟注、加注、比牌直到只剩一人。</li>`+
+    `<li><b>场次与积分</b>：进入炸金花可选择三种模式：高端局（初始 10000 分，底分 50 分）、路边一条（初始 1000 分，底分 10 分）、道具赛（初始 1000000 分，底分 100 分）。所有下注（跟注、加注、比牌）都不能超过自己当前已有的积分，自定义加注也没有其他固定上限。<br>积分首次归零时，真人玩家需选择：<b>① 离开房间</b>——移出本场并禁玩 10 分钟；<b>② 再拿一次积分</b>——可选轻量续命（领初始积分的 50%，10 局内达到初始积分的 100%）、标准续命（领 100%，10 局内达到 150%）、高额续命（领 200%，10 局内达到 300%），领得越多目标越高。未在 10 局内达标、挑战期间积分归零，或使用续命后积分再次归零，都会被移出本场并禁玩 30 分钟。每场仅有一次续命机会；电脑不会离场，积分归零会随机切换为另一种人机模式并补充该场初始积分。</li>`+
+    `<li><b>电脑人机模式</b>：电脑进入房间时随机分配三种模式之一，并在座位框用彩色标签显示——<b style="color:#7048e8">强随机</b>（操作随机性高、跟注阈值波动大、偶尔随机跟/加/比/弃）、<b style="color:#e8590c">弱随机·激进</b>（波动小但更爱加注、诈唬和比牌）、<b style="color:#1971c2">弱随机·保守</b>（波动小、弃牌和加注更谨慎）。</li>`+
     `</ul>`;
   $('rulesModal').classList.remove('hidden');
 }
 function closeModal(el){
   if(el) el.classList.add('hidden');
 }
+function openActionLog(){
+  const r = state && state.room; if(!r) return;
+  actionLogKey = '';
+  $('actionLogModal').classList.remove('hidden');
+  renderActionLog(r, true);
+}
 $('lobbyRulesBtn').onclick = openRulesModal;
 $('rulesBtn').onclick = openRulesModal;
+$('actionLogBtn').onclick = openActionLog;
 $('raiseSubmitBtn').onclick = ()=> submitRaise(Number($('raiseInput').value));
 $('raiseInput').onkeydown = e=>{ if(e.key==='Enter'){ e.preventDefault(); submitRaise(Number($('raiseInput').value)); } };
 $('raisePresets').onclick = e=>{
   const b = e.target.closest('button'); if(b && b.dataset.stake) submitRaise(+b.dataset.stake);
 };
+$('compareTargets').onclick = e=>{
+  const b = e.target.closest('button'); if(!b || !b.dataset.target) return;
+  post('zjh_compare', {target:+b.dataset.target}).then(j=>{
+    if(j && j.ok) $('compareModal').classList.add('hidden');
+  });
+};
 document.querySelectorAll('.modal').forEach(m=>{
+  if(m.id==='reviveModal') return;
   m.onclick = e=>{
     const c = e.target.closest('[data-close]');
     if(c){ closeModal(m); return; }
@@ -966,12 +1270,14 @@ document.querySelectorAll('.modal').forEach(m=>{
 function onAction(e){
   const b = e.target.closest('button'); if(!b || b.disabled) return;
   const r = state && state.room; if(!r) return;
+  if(b.dataset.resTab){ resultTab = b.dataset.resTab; renderResult(r, r.you_seat); return; }
+  if(b.dataset.resLog){ openActionLog(); return; }
   const act = b.dataset.act;
   if(act==='look'){ post('zjh_look'); }
   else if(act==='call'){ post('zjh_call'); }
   else if(act==='raiseOpen'){ openRaiseModal(); }
   else if(act==='raise'){ post('zjh_raise',{stake:+b.dataset.stake}); }
-  else if(act==='compare'){ post('zjh_compare',{target:+b.dataset.target}); }
+  else if(act==='compareOpen'){ openCompareModal(); }
   else if(act==='fold'){ post('zjh_fold'); }
   else if(act==='again'){ post('zjh_again'); }
   else if(act==='start'){ post('zjh_start'); }
@@ -988,15 +1294,18 @@ $('others').onclick = onAction;
 
 function tick(){
   const r = state && state.room;
-  if(r) for(const s of r.seats){ const el=$('cd'+s.seat); if(el) el.textContent=''; }
-  if(!r) return;
-  if(r.phase==='playing' && r.deadline){
-    const left = Math.max(0,(r.deadline-(Date.now()+clockOffset))/1000);
-    const el = $('cd'+r.turn);
-    if(el) el.textContent = '倒计时 ' + Math.ceil(left) + ' 秒';
-  }
+  const el = $('turnTimer');
+  if(!el) return;
+  if(!r || r.phase!=='playing' || !r.deadline){ el.textContent = ''; return; }
+  const left = Math.max(0,(r.deadline-(Date.now()+clockOffset))/1000);
+  el.textContent = '行动倒计时 ' + Math.ceil(left) + ' 秒';
 }
 setInterval(tick,200);
+let resizeTimer = 0;
+window.addEventListener('resize', ()=>{
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(()=>{ if(state && state.room) render(); }, 120);
+});
 
 connect();
 </script>
